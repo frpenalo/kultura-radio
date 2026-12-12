@@ -2,7 +2,7 @@
 # ANUNCIANTES: el paso antes de pagar (rubro permitido + datos de contacto), el
 # pago que avisa Stripe y los datos de la cuna que el cliente llena despues de
 # pagar. La cuna se produce a mano: todo queda en archivos y Francisco lo ve en
-# la pestana Anunciantes del Curador, y cada paso le avisa por correo (correo.py).
+# la pestana Anunciantes del Curador, y cada paso le avisa por WhatsApp (aviso.py).
 # Los logs no llevan nombres ni telefonos.
 import json, os, re, secrets, threading, time
 
@@ -62,10 +62,10 @@ def _limpio(v, n):
     return re.sub(r"\s+", " ", v).strip()[:n]
 
 
-def _avisa(asunto, campos):
+def _avisa(*datos):
     if _h.get("avisar"):
         try:
-            _h["avisar"](_h["log"], asunto, campos)
+            _h["avisar"](_h["log"], *datos)
         except Exception as e:
             _h["log"]("anuncios aviso error: %s" % type(e).__name__)
 
@@ -113,10 +113,8 @@ def inicio(d):
     _agrega(INICIOS, {"ts": time.strftime("%Y-%m-%d %H:%M:%S"), "ref": ref, "plan": plan,
                       "negocio": negocio, "contacto": contacto, "rubro": rubro, "rubro_otro": otro})
     _h["log"]("anuncios: inicio %s plan %s" % (ref, plan))
-    _avisa("Anunciante empezó un plan · " + negocio, [
-        ("Negocio", negocio), ("WhatsApp", contacto), ("Plan", PLANES[plan]),
-        ("Rubro", otro if rubro == "otro" else RUBROS_OK[rubro]),
-        ("Estado", "Todavía no ha pagado. Si paga, te llega otro correo.")])
+    _avisa("un anunciante empezó un plan y todavía no ha pagado", negocio, contacto,
+           "%s · %s" % (PLANES[plan], otro if rubro == "otro" else RUBROS_OK[rubro]))
     return 200, {"status": "ok", "ref": ref}
 
 
@@ -138,12 +136,10 @@ def pago(sesion):
                     "nombre": _limpio(cliente.get("name"), 120), "email": _limpio(cliente.get("email"), 120),
                     "telefono": _limpio(cliente.get("phone"), 40),
                     "negocio": (lead or {}).get("negocio")})
-    negocio = (lead or {}).get("negocio") or _limpio(cliente.get("name"), 120) or "sin nombre"
-    _avisa("Pago de anunciante · " + negocio, [
-        ("Negocio", (lead or {}).get("negocio")), ("WhatsApp", (lead or {}).get("contacto")),
-        ("Plan", PLANES.get(plan, plan)), ("Monto", "$%.2f" % ((sesion.get("amount_total") or 0) / 100.0)),
-        ("Nombre", _limpio(cliente.get("name"), 120)), ("Correo", _limpio(cliente.get("email"), 120)),
-        ("Teléfono", _limpio(cliente.get("phone"), 40))])
+    _avisa("entró el pago de un anunciante",
+           (lead or {}).get("negocio") or _limpio(cliente.get("name"), 120),
+           (lead or {}).get("contacto") or _limpio(cliente.get("phone"), 40) or _limpio(cliente.get("email"), 120),
+           "%s · pagó $%.2f" % (PLANES.get(plan, plan), (sesion.get("amount_total") or 0) / 100.0))
     return "pago de anunciante registrado (%s, ref %s)" % (plan, ref or "-")
 
 
@@ -177,11 +173,7 @@ def datos_cuna(d):
             json.dump(datos, f, ensure_ascii=False)
         os.replace(tmp, ruta)
     _h["log"]("anuncios: datos de cuna recibidos")
-    _avisa("Datos para una cuña · " + datos["pronunciacion"], [
-        ("Nombre del negocio, como se pronuncia", datos["pronunciacion"]), ("Mensaje", datos["mensaje"]),
-        ("Dónde están", datos["donde"]), ("Cómo los buscan", datos["como_buscan"]),
-        ("Tono", datos["tono"]), ("Voz", datos["voz"]), ("Eslogan", datos["eslogan"]),
-        ("Horario", datos["horario"]), ("Vigencia", datos["vigencia"])])
+    _avisa("un cliente mandó los datos de su cuña", datos["pronunciacion"], datos["como_buscan"], datos["mensaje"])
     return 200, {"status": "ok"}
 
 

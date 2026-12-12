@@ -28,8 +28,8 @@ jobs:
       - name: Firma de Twilio (vector de la libreria oficial)
         run: python tests/test_firma_twilio.py
 
-      - name: Avisos de anunciantes por correo (con un SMTP falso)
-        run: python tests/test_correo.py servicios
+      - name: Avisos de anunciantes por WhatsApp (con Twilio simulado)
+        run: python tests/test_aviso.py servicios
 
       - uses: actions/setup-node@v4
         with:

@@ -375,11 +375,15 @@ try:
 except Exception as _e:
     log("voz init error: %r" % _e)
 
+_spec_av = _ilu.spec_from_file_location("aviso", "/opt/subwave/push/aviso.py")
+aviso = _ilu.module_from_spec(_spec_av)
+_spec_av.loader.exec_module(aviso)
+
 _spec_as = _ilu.spec_from_file_location("asistente", "/opt/subwave/push/asistente.py")
 asistente = _ilu.module_from_spec(_spec_as)
 _spec_as.loader.exec_module(asistente)
 try:
-    asistente.init(log=log, E=E, indice=vw._indice)
+    asistente.init(log=log, E=E, indice=vw._indice, avisar=aviso.avisar)
     vw._h["asistente"] = asistente
 except Exception as _e:
     log("asistente init error: %r" % _e)
@@ -410,15 +414,11 @@ try:
 except Exception as _e:
     log("pulga init error: %r" % _e)
 
-_spec_co = _ilu.spec_from_file_location("correo", "/opt/subwave/push/correo.py")
-correo = _ilu.module_from_spec(_spec_co)
-_spec_co.loader.exec_module(correo)
-
 _spec_an = _ilu.spec_from_file_location("anuncios", "/opt/subwave/push/anuncios.py")
 anuncios = _ilu.module_from_spec(_spec_an)
 _spec_an.loader.exec_module(anuncios)
 try:
-    anuncios.init(log=log, E=E, avisar=correo.avisar)
+    anuncios.init(log=log, E=E, avisar=aviso.avisar)
 except Exception as _e:
     log("anuncios init error: %r" % _e)
 _anuncio_ip = {}
@@ -1222,7 +1222,7 @@ class H(BaseHTTPRequestHandler):
                 return self._json(400, {"status": "error", "message": "Datos invalidos."})
         if self.path == "/anunciante":
             # Lead de la landing /anunciate: queda en anunciantes.log (Curador) y le
-            # avisa a Francisco por correo; cooldown suave por IP.
+            # avisa a Francisco por WhatsApp; cooldown suave por IP.
             ip = self.headers.get("X-Forwarded-For", self.client_address[0]).split(",")[0].strip()
             now = time.time()
             with LOCK:
@@ -1243,8 +1243,7 @@ class H(BaseHTTPRequestHandler):
                 with open(STATE + "/anunciantes.log", "a", encoding="utf-8") as f:
                     f.write(json.dumps(lead, ensure_ascii=False) + "\n")
                 log("ANUNCIANTE: solicitud nueva")
-                correo.avisar(log, "Anunciante quiere que lo llames · " + lead["negocio"], [
-                    ("Negocio", lead["negocio"]), ("Contacto", lead["contacto"]), ("Interés", lead["interes"])])
+                aviso.avisar(log, "un anunciante quiere que lo llames", lead["negocio"], lead["contacto"], lead["interes"])
                 return self._json(200, {"status": "ok",
                     "message": "Recibido. Te contactamos en menos de 24 horas."})
             except Exception as e:

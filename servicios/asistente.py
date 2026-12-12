@@ -17,7 +17,7 @@ CONTACTOS = "/opt/subwave/state/anunciantes.log"   # el Curador los muestra
 MODELO = "claude-haiku-5-5"
 TURNOS = 12
 VIGENCIA_S = 24 * 3600
-_h = {}  # inyectados: log, E, indice (escribe una fila en la pestana Voces)
+_h = {}  # inyectados: log, E, avisar, indice (escribe una fila en la pestana Voces)
 _lock = threading.Lock()
 
 MODOS = {
@@ -68,8 +68,8 @@ Responde SOLO con este JSON, sin texto extra:
 (en "datos" pon solo lo que aplique a la accion)."""
 
 
-def init(log, E, indice):
-    _h.update(log=log, E=E, indice=indice)
+def init(log, E, indice, avisar=None):
+    _h.update(log=log, E=E, indice=indice, avisar=avisar)
     os.makedirs(CANCIONES, exist_ok=True)
 
 
@@ -162,6 +162,9 @@ def _accion(tel, modo, accion, datos, mensaje):
                 "interes": ("WhatsApp: " + str(datos.get("interes") or mensaje))[:60], "ip": "whatsapp"}
         with open(CONTACTOS, "a", encoding="utf-8") as f:
             f.write(json.dumps(fila, ensure_ascii=False) + "\n")
+        if _h.get("avisar"):
+            _h["avisar"](_h["log"], "alguien quiere anunciarse y escribió al WhatsApp de la radio",
+                         fila["negocio"], fila["contacto"], str(datos.get("interes") or mensaje))
     elif accion in ("idea", "escalar", "artista"):
         texto = {"idea": datos.get("idea"), "escalar": datos.get("pregunta"),
                  "artista": "%s - %s (IA: %s, autoriza: %s)" % (datos.get("artista"), datos.get("titulo"),
