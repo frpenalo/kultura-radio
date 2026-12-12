@@ -31,6 +31,9 @@ jobs:
       - name: Avisos de anunciantes por WhatsApp (con Twilio simulado)
         run: python tests/test_aviso.py servicios
 
+      - name: Saludos al aire, aviso 3 min antes y los de la noche por la mañana
+        run: python tests/test_saludos.py servicios
+
       - uses: actions/setup-node@v4
         with:
           node-version: "20"

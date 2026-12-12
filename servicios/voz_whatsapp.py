@@ -11,6 +11,8 @@
 # a la bandeja. NADA espera aprobacion manual: el Curador (pestana Voces) es
 # historial y pesca de joyas, no aduana.
 import json, os, re, subprocess, time, urllib.request
+from datetime import datetime
+from zoneinfo import ZoneInfo
 from xml.sax.saxutils import escape
 
 DIR = "/opt/subwave/state/voz"
@@ -268,14 +270,17 @@ def procesar_audio(cat, tel, crudo_bytes, origen="whatsapp"):
 # SALUDOS AL AIRE: los aprobados de "Tu saludo" (WhatsApp) y del buzon entran
 # a una fila. Sale maximo uno cada 15 min, de 7 am a 11 pm hora del Este, por
 # el canal de voz de las dedicatorias (say.txt), nunca encima de otra voz. Uno
-# que espere mas de 6 h se descarta (perdio el momento). Al sonar, el oyente de
-# WhatsApp recibe un aviso (dentro de la ventana de 24 h que permite WhatsApp).
+# que espere mas de 6 h se descarta (perdio el momento); la noche no cuenta como
+# espera, asi que los que llegan tarde salen desde las 7 am. Al oyente de WhatsApp
+# se le avisa 3 min antes (dentro de la ventana de 24 h que permite WhatsApp).
 # La fila se guarda en disco para sobrevivir reinicios.
 # ---------------------------------------------------------------------------
 COLA_AIRE = DIR + "/cola-aire.json"
 AIRE_CADA_S = 15 * 60
 AIRE_HORAS = (7, 23)
 AIRE_MAX_ESPERA_S = 6 * 3600
+AIRE_AVISO_S = 3 * 60
+_ET = ZoneInfo("America/New_York")
 SAY = "/opt/subwave/state/say.txt"
 _cola_lock = threading.Lock()
 
@@ -297,56 +302,76 @@ def encolar_aire(archivo, tel):
         _cola_guardar(c)
     _h["log"]("saludo a la fila del aire (%d en fila)" % len(c["pendientes"]))
 
-def _hora_et():
-    from datetime import datetime
-    from zoneinfo import ZoneInfo
-    return datetime.now(ZoneInfo("America/New_York")).hour
+def _abierto(t):
+    return AIRE_HORAS[0] <= datetime.fromtimestamp(t, _ET).hour < AIRE_HORAS[1]
 
-def _avisar_sono(tel):
+def _espera(desde, hasta):
+    """Segundos de espera sin contar las horas en que no salen saludos."""
+    total, t = 0, desde
+    while t < hasta:
+        sig = min(hasta, (t // 3600 + 1) * 3600)
+        if _abierto(t):
+            total += sig - t
+        t = sig
+    return total
+
+def _avisar_turno(tel):
     import base64, urllib.parse
     E = _h["E"]
-    if not tel.startswith("whatsapp:") or not E.get("TWILIO_ACCOUNT"):
+    if not E.get("TWILIO_ACCOUNT"):
         return
     auth = base64.b64encode(("%s:%s" % (E["TWILIO_SID"], E["TWILIO_TOKEN"])).encode()).decode()
     data = urllib.parse.urlencode({
         "From": "whatsapp:+19193430798", "To": tel,
-        "Body": "¡Tu saludo acaba de sonar en Kultura! \U0001F4FB Gracias por ser parte de la radio que nos une. ❤️",
+        "Body": "¡Tu saludo sale al aire en unos 3 minutos! \U0001F4FB Abre Kultura Radio y escúchate: https://kulturaradio.com",
     }).encode()
     try:
         urllib.request.urlopen(urllib.request.Request(
             "https://api.twilio.com/2010-04-01/Accounts/%s/Messages.json" % E["TWILIO_ACCOUNT"],
             data=data, headers={"Authorization": "Basic " + auth}), timeout=15).read()
     except Exception as e:
-        _h["log"]("aviso de saludo al aire fallo: %r" % e)
+        _h["log"]("aviso de saludo fallo: %r" % e)
 
-def turno_aire(ahora=None, hora=None, simular=False):
+def turno_aire(ahora=None):
     """Una vuelta del despachador. Devuelve lo que hizo (para pruebas)."""
     ahora = ahora or time.time()
     with _cola_lock:
         c = _cola_leer()
         vigentes = [p for p in c["pendientes"]
-                    if ahora - p["ts"] < AIRE_MAX_ESPERA_S and os.path.exists(p["archivo"])]
+                    if os.path.exists(p["archivo"])
+                    and _espera(p["ts"], p.get("avisado") or ahora) < AIRE_MAX_ESPERA_S
+                    and ahora - p.get("avisado", ahora) < AIRE_CADA_S]
         if len(vigentes) != len(c["pendientes"]):
             c["pendientes"] = vigentes
             _cola_guardar(c)
         if not vigentes:
             return "fila vacia"
-        h = _hora_et() if hora is None else hora
-        if not (AIRE_HORAS[0] <= h < AIRE_HORAS[1]):
-            return "fuera de horario"
-        if ahora - c.get("ultimo", 0) < AIRE_CADA_S:
-            return "muy pronto"
+        p = vigentes[0]
+        avisar = p["tel"].startswith("whatsapp:") and not p.get("avisado")
+        if p.get("avisado"):
+            if ahora - p["avisado"] < AIRE_AVISO_S:
+                return "avisado"
+        else:
+            sale = ahora + (AIRE_AVISO_S if avisar else 0)
+            if not (_abierto(ahora) and _abierto(sale)):
+                return "fuera de horario"
+            if sale - c.get("ultimo", 0) < AIRE_CADA_S:
+                return "muy pronto"
         if os.path.exists(SAY):
             return "voz ocupada"
-        p = vigentes.pop(0)
-        if not simular:
+        if avisar:
+            p["avisado"] = ahora
+        else:
             open(SAY, "w").write(p["archivo"].replace("/opt/subwave/state", "/var/sub-wave"))
+            vigentes.pop(0)
+            c["ultimo"] = ahora
         c["pendientes"] = vigentes
-        c["ultimo"] = ahora
         _cola_guardar(c)
-    if not simular:
-        _h["log"]("saludo al aire (%d quedan en fila)" % len(vigentes))
-        _avisar_sono(p["tel"])
+    if avisar:
+        _avisar_turno(p["tel"])
+        _h["log"]("saludo avisado, sale en 3 min")
+        return "aviso"
+    _h["log"]("saludo al aire (%d quedan en fila)" % len(vigentes))
     return "al aire"
 
 def _hilo_aire():
