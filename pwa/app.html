@@ -4,7 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Instala la app · Kultura Radio</title>
-<meta name="description" content="Instala la app de Kultura Radio en tu Android: la radio que nos une, con dedicatorias de voz y pedidos al DJ.">
+<meta name="description" content="Instala la app de Kultura Radio en tu iPhone o Android: la radio que nos une, con dedicatorias de voz y pedidos al DJ.">
+<meta name="apple-itunes-app" content="app-id=6831698657">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Kultura Radio">
+<meta property="og:locale" content="es_US">
+<meta property="og:title" content="Instala la app · Kultura Radio">
+<meta property="og:description" content="Kultura Radio en tu iPhone o Android: la radio que nos une, con dedicatorias de voz y pedidos al DJ.">
+<meta property="og:image" content="https://kulturaradio.com/img/kultura-og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Kultura Radio · La que nos une">
+<meta property="og:url" content="https://kulturaradio.com/app">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" type="image/png" href="/icons/favicon.png">
 <link rel="apple-touch-icon" href="/icons/icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -28,34 +40,70 @@
   .hint{font-size:13px;color:var(--muted);line-height:1.6;margin-top:14px;text-align:left}
   .hint b{color:var(--cream)}
   .ios{font-size:12.5px;color:var(--muted);margin-top:6px}
-  .foot{font-size:10px;color:var(--muted);letter-spacing:1px;text-transform:uppercase;margin-top:auto;padding-top:24px}
+  .plat{font-size:11px;color:var(--amber);letter-spacing:2px;text-transform:uppercase;margin-bottom:10px}
+  .appstore{display:inline-block;margin:14px}
+  .appstore img{height:54px;width:auto;display:block}
+  .kfoot{margin-top:48px;padding:28px 16px 40px;border-top:1px solid rgba(244,247,251,.1);color:rgba(244,247,251,.6);font-size:14px;line-height:1.6;text-align:center}
+  .kfoot img{height:22px;width:auto;display:block;margin:0 auto 10px}
+  .kfoot span{display:block}
+  .kfoot .kf2{font-size:12.5px;opacity:.75;margin-top:2px}
+  .kfoot a{color:inherit;text-decoration:underline}
 </style>
 </head>
 <body>
 <h1 style="margin:0 0 6px;line-height:0"><img src="/icons/lockup-dark.png" alt="Kultura Radio, la que nos une" style="width:min(320px,80vw);height:auto;display:inline-block"></h1>
 <div class="tag">instala la app</div>
 
-<div class="card">
-  <div id="qr"></div>
-  <div style="font-size:13px;color:var(--muted)">Escanea con la cámara del teléfono<br>o toca el botón si ya estás en tu Android</div>
-  <a class="btn" href="/kultura.apk">Descargar la app (Android)</a>
-  <div class="hint">
-    <b>Para instalar:</b><br>
-    1. Descarga y abre el archivo desde la notificación.<br>
-    2. Si Android avisa "app desconocida", toca <b>Configuración → Permitir de esta fuente</b> y luego <b>Instalar</b>.<br>
-    3. ¿Ya la tenías? Instala encima y listo, se actualiza sola.
-  </div>
-  <div class="ios">iPhone: muy pronto. Mientras, escúchanos en kulturaradio.com desde Safari.</div>
+<div class="card" id="cardIos">
+  <div class="plat">iPhone</div>
+  <a class="appstore" id="lnkIos" href="https://apps.apple.com/us/app/kultura-radio/id6831698657"><img src="/icons/app-store-es.svg" alt="Descárgalo en el App Store"></a>
+  <div class="ios">Disponible para iPhone en la App Store de Estados Unidos.</div>
 </div>
 
-<div class="foot">Kultura Radio · Raleigh, NC<br><span style="opacity:.7">Kultura Radio es un proyecto de Softmedia · <a href="/privacidad" style="color:inherit">Política de privacidad</a></span></div>
+<div class="card" id="cardAndroid">
+  <div class="plat">Android</div>
+  <a class="gp" id="lnkGp" href="https://play.google.com/store/apps/details?id=com.kulturaradio.app"><img src="/icons/google-play-es.png?v=2" alt="Disponible en Google Play" style="height:54px;width:auto;display:inline-block;margin:14px"></a>
+  <div class="hint">
+    Disponible para Android en Google Play de Estados Unidos.<br>
+    ¿Tenías la app que se bajaba de esta página? Si Google Play no te deja instalarla, desinstala primero la vieja.
+  </div>
+</div>
 
+<div class="card" id="cardQr">
+  <div id="qr"></div>
+  <div style="font-size:13px;color:var(--muted)">¿Estás en la computadora? Escanea con la cámara<br>del teléfono y te lleva a la app que te toca.</div>
+</div>
+
+<footer class="kfoot">
+  <img src="/icons/wordmark-radio.png" alt="Kultura Radio">
+  <span>La que nos une · Carolina del Norte</span>
+  <span class="kf2">Kultura Radio es un proyecto de Softmedia · <a href="/privacidad">Política de privacidad</a> · <a href="/terminos">Términos</a></span>
+</footer>
+
+<script src="/medir.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script>
+  // A Google Play se le pasa la campaña (medir.js) para su reporte de adquisición.
+  (function () {
+    var medir = window.krMedir || { origen: "", evento: function () {} };
+    var gp = document.getElementById("lnkGp"), ios = document.getElementById("lnkIos");
+    if (gp) {
+      gp.href += "&referrer=" + encodeURIComponent("utm_source=kulturaradio&utm_medium=web&utm_campaign=" + (medir.origen || "directo"));
+      gp.addEventListener("click", function () { medir.evento("android"); });
+    }
+    if (ios) ios.addEventListener("click", function () { medir.evento("ios"); });
+  })();
   new QRCode(document.getElementById("qr"), {
-    text: "https://kulturaradio.com/kultura.apk",
+    text: "https://kulturaradio.com/app",
     width: 190, height: 190, correctLevel: QRCode.CorrectLevel.M
   });
+  // En el teléfono, primero la app de su sistema y sin el QR (es para la computadora).
+  var ua = navigator.userAgent;
+  if (/android/i.test(ua)) {
+    var a = document.getElementById("cardAndroid");
+    a.parentNode.insertBefore(a, document.getElementById("cardIos"));
+  }
+  if (/iphone|ipad|ipod|android/i.test(ua)) document.getElementById("cardQr").style.display = "none";
 </script>
 </body>
 </html>

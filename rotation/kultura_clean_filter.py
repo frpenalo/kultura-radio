@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Filtro "limpio" para Kultura Radio (radio familiar/comunitaria).
-# Lee toda la biblioteca de Navidrome, Claude clasifica (nivel BALANCEADO) y
+# Lee la biblioteca de Navidrome, Claude clasifica solo lo no revisado (nivel BALANCEADO) y
 # escribe /opt/subwave/state/blocklist.json con los IDs explicitos.
 # La rotacion (kultura_rotation.py) salta esos IDs. Correr a mano cuando se
 # agregue musica nueva:  python3 kultura_clean_filter.py
@@ -77,6 +77,9 @@ def classify(items):
             print("classify error chunk", i, e)
     return flagged
 
+def clave(s):
+    return ("%s|%s" % (s.get("title", ""), s.get("artist", ""))).strip().lower()
+
 def main():
     seen, songs = set(), []
     for g in GENRES:
@@ -86,8 +89,26 @@ def main():
                 seen.add(sid)
                 songs.append(s)
     print("biblioteca leida:", len(songs))
-    flagged = classify(songs)
-    out = {"ids": sorted(flagged), "count": len(flagged), "total": len(songs)}
+    try:
+        previo = json.load(open(BLOCKLIST))
+    except Exception:
+        previo = {}
+    revisadas = previo.get("revisadas")
+    if revisadas is None:
+        # Primera vez: la corrida anterior ya clasifico toda la biblioteca.
+        ya = set(previo.get("ids", []))
+        revisadas = {clave(s): s.get("id") in ya for s in songs} if previo else {}
+    nuevas = [s for s in songs if clave(s) not in revisadas]
+    print("nuevas por revisar:", len(nuevas))
+    marcadas = classify(nuevas)
+    for s in nuevas:
+        revisadas[clave(s)] = s.get("id") in marcadas
+    flagged = {s.get("id") for s in songs if revisadas.get(clave(s))}
+    manual = previo.get("manual", {})   # Curador: bloqueos y liberaciones a mano mandan
+    for sid, bloquear in manual.items():
+        (flagged.add if bloquear else flagged.discard)(sid)
+    out = {"ids": sorted(flagged), "count": len(flagged), "total": len(songs), "revisadas": revisadas,
+           "manual": manual}
     json.dump(out, open(BLOCKLIST, "w"))
     print("EXPLICITAS marcadas: %d de %d (%.1f%%)" % (len(flagged), len(songs), 100.0 * len(flagged) / max(1, len(songs))))
     # muestra unas cuantas para revision

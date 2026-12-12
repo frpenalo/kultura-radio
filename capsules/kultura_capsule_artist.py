@@ -117,6 +117,20 @@ def generate():
     json.dump({"items": items, "recent": []}, open(POOL, "w"), ensure_ascii=False)
     print("pool generado: %d artistas" % len(items))
 
+# Cortina del segmento (Proyectos/kultura-radio/cortinas). Va por el canal de voz
+# (say.txt) justo antes del texto; si el archivo no esta, el segmento sale sin ella.
+def poner_cortina(nombre):
+    import os as _os, time as _time
+    if not _os.path.exists("/opt/subwave/state/cortinas/%s.mp3" % nombre):
+        return False
+    for _ in range(40):
+        if not _os.path.exists("/opt/subwave/state/say.txt"):
+            open("/opt/subwave/state/say.txt", "w").write("/var/sub-wave/cortinas/%s.mp3" % nombre)
+            print("cortina en el aire:", nombre)
+            return True
+        _time.sleep(0.25)
+    return False
+
 def main():
     if "--gen" in sys.argv:
         generate(); return
@@ -147,7 +161,8 @@ def main():
     print(script)
     if "--dry" in sys.argv:
         return
-    # 1) airea el dato
+    # 1) airea el dato (con su cortina antes)
+    poner_cortina("artista")
     d1 = json.dumps({"text": script, "kind": "dj-speak", "mode": "raw"}).encode("utf-8")
     r1 = urllib.request.Request(BASE + "/dj/say", data=d1, headers={"Content-Type": "application/json", "Authorization": AUTH})
     print("dato aireado:", json.load(urllib.request.urlopen(r1, timeout=30)).get("ok"))

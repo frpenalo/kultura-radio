@@ -9,13 +9,15 @@
 import base64, hashlib, hmac, json, os, random, re, subprocess, threading, time, urllib.request
 
 DIR = "/opt/subwave/state/voz/agradecimientos"
+AMIGOS = "/opt/subwave/pwa/amigos.json"          # links de la pagina /amigos ("plinks")
+MURAL = "/opt/subwave/pwa/amigos-mural.json"     # nombres autorizados, sin montos
 VISTOS = "/opt/subwave/state/stripe-eventos.json"
 TOLERANCIA_S = 300
 _h = {}  # inyectados: log, E, encolar_aire
 _lock = threading.Lock()
 
-def init(log, E, encolar_aire):
-    _h.update(log=log, E=E, encolar_aire=encolar_aire)
+def init(log, E, encolar_aire, anuncio=None):
+    _h.update(log=log, E=E, encolar_aire=encolar_aire, anuncio=anuncio)
     os.makedirs(DIR, exist_ok=True)
 
 # --- firma de Stripe (Stripe-Signature: t=...,v1=...) -------------------------
@@ -34,13 +36,42 @@ def firma_ok(secreto, cuerpo, cabecera, ahora=None):
     return any(hmac.compare_digest(esperada, f) for f in firmas)
 
 # --- nombre del campo opcional ------------------------------------------------
-def nombre_del_aporte(sesion):
+def _campo_nombre(sesion):
     for cf in sesion.get("custom_fields") or []:
         etiqueta = ((cf.get("label") or {}).get("custom") or "").lower()
         if "aire" in etiqueta and cf.get("type") == "text":
-            v = ((cf.get("text") or {}).get("value") or "").strip()
-            return re.sub(r"\s+", " ", v)[:40] or None
-    return None
+            return cf, etiqueta
+    return None, ""
+
+def nombre_del_aporte(sesion):
+    cf, _ = _campo_nombre(sesion)
+    if not cf:
+        return None
+    v = ((cf.get("text") or {}).get("value") or "").strip()
+    return re.sub(r"\s+", " ", v)[:40] or None
+
+def autoriza_mural(sesion):
+    """Solo si la etiqueta del campo menciona el mural: el oyente lo autorizo al escribir."""
+    return "mural" in _campo_nombre(sesion)[1]
+
+def links_amigos():
+    try:
+        return set(json.load(open(AMIGOS)).get("plinks") or [])
+    except Exception:
+        return set()
+
+def al_mural(nombre, mensual):
+    with _lock:
+        try:
+            lista = json.load(open(MURAL))
+        except Exception:
+            lista = []
+        lista = [a for a in lista if a.get("nombre", "").lower() != nombre.lower()]
+        lista.insert(0, {"nombre": nombre, "mensual": bool(mensual)})
+        tmp = MURAL + ".tmp"
+        json.dump(lista[:300], open(tmp, "w"), ensure_ascii=False)
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, MURAL)
 
 def _ya_visto(evento_id):
     with _lock:
@@ -51,7 +82,9 @@ def _ya_visto(evento_id):
         if evento_id in vistos:
             return True
         vistos.append(evento_id)
-        json.dump(vistos[-500:], open(VISTOS, "w"))
+        tmp = VISTOS + ".tmp"
+        json.dump(vistos[-500:], open(tmp, "w"))
+        os.replace(tmp, VISTOS)
         return False
 
 JUEZ = """Eres el filtro de una radio familiar latina. Una persona hizo un aporte y
@@ -110,6 +143,16 @@ def procesar_evento(evento):
     sesion = (evento.get("data") or {}).get("object") or {}
     if sesion.get("payment_status") != "paid":
         return "ignorado: no pagado"
+    # Solo el link de donacion puede generar un agradecimiento al aire.
+    link = _h["E"].get("STRIPE_PAYMENT_LINK", "")
+    # Amigos de Kultura: sus links llevan el campo "...mural y al aire"; los anuncios no.
+    es_aporte = sesion.get("payment_link") == link or sesion.get("payment_link") in links_amigos() or autoriza_mural(sesion)
+    if link and not es_aporte:
+        if not _h.get("anuncio"):
+            return "ignorado: otro link"
+        if _ya_visto(evento.get("id", "")):
+            return "ignorado: repetido"
+        return _h["anuncio"](sesion)
     if _ya_visto(evento.get("id", "")):
         return "ignorado: repetido"
     texto = nombre_del_aporte(sesion)
@@ -118,6 +161,11 @@ def procesar_evento(evento):
     ok, nombre = _juzgar_nombre(texto)
     if not ok:
         return "nombre rechazado"
+    # Al aire va lo que escribio el donante (ya aprobado), no una version del modelo.
+    if nombre.lower() not in texto.lower():
+        nombre = texto
+    if autoriza_mural(sesion):
+        al_mural(nombre, sesion.get("mode") == "subscription")
     archivo = os.path.join(DIR, "%s.mp3" % evento.get("id", str(int(time.time()))))
     if not _tts(random.choice(FRASES) % nombre, archivo):
         return "error de voz"
@@ -134,7 +182,8 @@ def recibir(cuerpo, cabecera):
         return 400, None
     def _trabajo():
         try:
-            _h["log"]("apoyos: evento %s -> %s" % (evento.get("id", "?"), procesar_evento(evento)))
+            link = ((evento.get("data") or {}).get("object") or {}).get("payment_link") or "-"
+            _h["log"]("apoyos: evento %s (link %s) -> %s" % (evento.get("id", "?"), link, procesar_evento(evento)))
         except Exception as e:
             _h["log"]("apoyos: error %r" % e)
     return 200, _trabajo

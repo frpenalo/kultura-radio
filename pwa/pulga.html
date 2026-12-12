@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>La Pulga · Kultura Radio</title>
+<meta name="description" content="La Pulga de Kultura: compra y vende entre vecinos latinos del Triangle. Publicar es gratis por WhatsApp.">
+<meta property="og:title" content="La Pulga de Kultura · Compra y vende entre vecinos">
+<meta property="og:description" content="Cosas tuyas o hechas en casa, entre vecinos del Triangle. Publicar es gratis.">
+<meta property="og:image" content="https://kulturaradio.com/img/kultura-og.jpg">
+<meta property="og:url" content="https://kulturaradio.com/pulga">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#071725">
+<link rel="icon" href="/icons/favicon.png">
+<link rel="apple-touch-icon" href="/icons/icon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,700;9..144,900&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#071725; --surface:#0D2033; --surface2:#143049;
+    --cream:#F4F7FB; --muted:rgba(244,247,251,.62); --faint:rgba(244,247,251,.10);
+    --rojo:#FF1744; --fuego:#FF6B00; --oro:#FFB800; --wa:#25D366;
+    --grad:linear-gradient(100deg,#FF1744,#FF6B00 55%,#FFB800);
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  [hidden]{display:none!important}
+  body{background:var(--bg);color:var(--cream);font-family:"Outfit",system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+  a{color:inherit}
+  .wrap{max-width:1060px;margin:0 auto;padding:0 16px}
+  .top{position:sticky;top:0;z-index:50;background:rgba(7,23,37,.88);backdrop-filter:blur(14px);border-bottom:1px solid var(--faint)}
+  .top .wrap{display:flex;align-items:center;justify-content:space-between;height:60px}
+  .top img{height:24px;display:block}
+  .cta{display:inline-flex;align-items:center;gap:8px;background:var(--grad);color:#1A0608;font-weight:700;text-decoration:none;border:0;cursor:pointer;
+    padding:10px 18px;border-radius:999px;font-size:14px;font-family:inherit}
+  .hero{position:relative;padding:44px 0 8px}
+  .hero::before{content:"";position:absolute;inset:-10% -10% auto;height:120%;pointer-events:none;z-index:-1;
+    background:radial-gradient(42% 50% at 80% 10%,rgba(255,184,0,.13),transparent 70%),radial-gradient(40% 46% at 10% 60%,rgba(255,23,68,.10),transparent 70%)}
+  .kick{font-size:12px;letter-spacing:.24em;color:var(--oro);text-transform:uppercase;font-weight:600;margin-bottom:12px}
+  h1{font-family:"Fraunces",serif;font-weight:900;font-size:clamp(34px,6.5vw,60px);line-height:1.04;max-width:16ch}
+  h1 .fire{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .sub{margin-top:14px;font-size:clamp(16px,2vw,19px);color:var(--muted);max-width:58ch;line-height:1.6}
+  .acciones{margin-top:24px;display:flex;gap:12px;flex-wrap:wrap}
+  .wa-btn{display:inline-flex;align-items:center;gap:10px;background:var(--wa);color:#062b14;font-weight:700;text-decoration:none;padding:14px 22px;border-radius:999px;font-size:16px}
+  .reglas{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:30px}
+  .reglas div{background:var(--surface);border:1px solid var(--faint);border-radius:16px;padding:16px;font-size:14.5px;color:var(--muted);line-height:1.5}
+  .reglas b{display:block;color:var(--cream);font-size:15.5px;margin-bottom:4px}
+  .filtros{display:flex;gap:8px;flex-wrap:wrap;margin:34px 0 16px}
+  .filtros button{background:var(--surface);border:1px solid var(--faint);color:var(--muted);font:500 14px "Outfit",sans-serif;padding:8px 14px;border-radius:999px;cursor:pointer}
+  .filtros button.on{background:var(--cream);color:#071725;border-color:var(--cream)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px}
+  .item{background:var(--surface);border:1px solid var(--faint);border-radius:18px;overflow:hidden;display:flex;flex-direction:column}
+  .item .foto{aspect-ratio:4/3;background:var(--surface2);display:flex;align-items:center;justify-content:center;font-size:44px}
+  .item .foto img{width:100%;height:100%;object-fit:cover;display:block}
+  .item .cuerpo{padding:14px;display:flex;flex-direction:column;gap:6px;flex:1}
+  .item .precio{font-family:"Fraunces",serif;font-weight:900;font-size:22px;color:var(--oro)}
+  .item h3{font-size:16.5px;line-height:1.3}
+  .item p{color:var(--muted);font-size:14px;line-height:1.5}
+  .item .meta{font-size:12.5px;color:var(--muted);margin-top:auto;padding-top:6px}
+  .item .botones{display:flex;align-items:center;gap:10px;margin-top:8px}
+  .item .escribir{flex:1;border:0;font-family:inherit;cursor:pointer;text-align:center;background:var(--wa);color:#062b14;font-weight:700;text-decoration:none;padding:10px;border-radius:12px;font-size:14px}
+  .item .reportar{background:none;border:0;color:var(--muted);font:13px "Outfit",sans-serif;cursor:pointer;text-decoration:underline}
+  .vacio{background:var(--surface);border:1px dashed var(--faint);border-radius:18px;padding:30px;text-align:center;color:var(--muted);line-height:1.6}
+  .aviso{margin-top:34px;color:var(--muted);font-size:13px;line-height:1.6}
+  @media (max-width:640px){.reglas{grid-template-columns:1fr}}
+  .kfoot{margin-top:48px;padding:28px 16px 40px;border-top:1px solid rgba(244,247,251,.1);color:rgba(244,247,251,.6);font-size:14px;line-height:1.6;text-align:center}
+  .kfoot img{height:22px;width:auto;display:block;margin:0 auto 10px}
+  .kfoot span{display:block}
+  .kfoot .kf2{font-size:12.5px;opacity:.75;margin-top:2px}
+  .kfoot a{color:inherit;text-decoration:underline}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a href="/"><img src="/icons/wordmark-radio.png" alt="Kultura Radio"></a>
+    <a class="cta" href="https://wa.me/19193430798?text=Pulga">Publicar gratis</a>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="hero">
+    <div class="kick">La Pulga de Kultura</div>
+    <h1>Compra y vende <span class="fire">entre vecinos.</span></h1>
+    <p class="sub">Cosas tuyas o hechas en casa, entre la comunidad latina del Triangle. Publicar es gratis y se hace por WhatsApp: mándanos una foto, qué vendes, el precio y tu zona.</p>
+    <div class="acciones">
+      <a class="wa-btn" href="https://wa.me/19193430798?text=Pulga">🛍️ Publica por WhatsApp</a>
+    </div>
+    <div class="reglas">
+      <div><b>Un anuncio a la vez</b>Cada vecino tiene un anuncio activo, que dura 7 días. Cuando vendas, escribe BORRAR y publica otro.</div>
+      <div><b>Solo vecinos</b>Cosas tuyas o hechas en casa. Negocios y servicios van en <a href="/anunciate" style="color:var(--oro)">Anúnciate</a>.</div>
+      <div><b>Lo que no va</b>Alcohol, tabaco, armas, medicinas, animales ni nada ilegal.</div>
+    </div>
+  </div>
+
+  <div class="filtros" id="filtros">
+    <button type="button" class="on" data-cat="">Todo</button>
+    <button type="button" data-cat="comida">🍲 Comida casera</button>
+    <button type="button" data-cat="hogar">🛋️ Hogar</button>
+    <button type="button" data-cat="ropa">👕 Ropa</button>
+    <button type="button" data-cat="ninos">🧸 Niños</button>
+    <button type="button" data-cat="electronica">📱 Electrónica</button>
+    <button type="button" data-cat="vehiculos">🚗 Vehículos</button>
+    <button type="button" data-cat="otros">📦 Otros</button>
+  </div>
+  <div class="grid" id="grid"></div>
+  <div class="vacio" id="vacio" hidden>Todavía no hay anuncios aquí. ¿Tienes algo que vender? <a href="https://wa.me/19193430798?text=Pulga" style="color:var(--oro)">Publícalo gratis por WhatsApp</a>.</div>
+
+  <p class="aviso">Kultura Radio solo publica los anuncios: no participa en la venta, el pago ni la entrega. Revisa bien lo que compras y queda en lugares seguros. Si un anuncio no cumple las reglas, toca "Reportar".
+    No mandes dinero por adelantado y revisa el producto antes de pagar. <a href="/terminos#pulga" style="color:var(--oro)">Reglas de La Pulga</a>.</p>
+</main>
+
+<footer class="kfoot">
+  <img src="/icons/wordmark-radio.png" alt="Kultura Radio">
+  <span>La que nos une · Carolina del Norte</span>
+  <span class="kf2">Kultura Radio es un proyecto de Softmedia · <a href="/privacidad">Política de privacidad</a> · <a href="/terminos">Términos</a></span>
+</footer>
+
+<script src="/medir.js"></script>
+<script>
+(function () {
+  var ICONOS = { comida: "🍲", hogar: "🛋️", ropa: "👕", ninos: "🧸", electronica: "📱", vehiculos: "🚗", otros: "📦" };
+  var todos = [], filtro = "";
+  var $ = function (id) { return document.getElementById(id); };
+  function el(tag, cls, texto) { var e = document.createElement(tag); if (cls) e.className = cls; if (texto != null) e.textContent = texto; return e; }
+  function fecha(f) { var d = new Date(f + "T12:00:00"); return d.toLocaleDateString("es", { day: "numeric", month: "short" }); }
+
+  function pintar() {
+    var g = $("grid"); g.textContent = "";
+    var lista = todos.filter(function (a) { return !filtro || a.categoria === filtro; });
+    lista.forEach(function (a) {
+      var card = el("article", "item");
+      var foto = el("div", "foto");
+      if (a.foto) { var img = el("img"); img.src = a.foto; img.alt = a.titulo; img.loading = "lazy"; foto.appendChild(img); }
+      else foto.textContent = ICONOS[a.categoria] || "📦";
+      card.appendChild(foto);
+      var c = el("div", "cuerpo");
+      c.appendChild(el("div", "precio", a.precio));
+      c.appendChild(el("h3", null, a.titulo));
+      c.appendChild(el("p", null, a.descripcion));
+      c.appendChild(el("div", "meta", "📍 " + a.zona + " · " + fecha(a.fecha)));
+      var b = el("div", "botones");
+      // Botón y no enlace: Google Analytics guarda la dirección de los enlaces que se tocan, y aquí
+      // lleva el número del vecino.
+      var w = el("button", "escribir", "Escríbele por WhatsApp"); w.type = "button";
+      w.addEventListener("click", function () { window.open(a.wa, "_blank", "noopener"); });
+      var r = el("button", "reportar", "Reportar"); r.type = "button";
+      r.addEventListener("click", function () {
+        if (!confirm("¿Reportar este anuncio porque no cumple las reglas?")) return;
+        fetch("/api/pulga-reporte", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: a.id }) })
+          .then(function () { r.textContent = "Reportado, gracias"; r.disabled = true; })
+          .catch(function () { r.textContent = "Intenta de nuevo"; });
+      });
+      b.appendChild(w); b.appendChild(r); c.appendChild(b);
+      card.appendChild(c);
+      g.appendChild(card);
+    });
+    $("vacio").hidden = lista.length > 0;
+  }
+  document.querySelectorAll("#filtros button").forEach(function (bt) {
+    bt.addEventListener("click", function () {
+      filtro = bt.dataset.cat;
+      document.querySelectorAll("#filtros button").forEach(function (x) { x.classList.toggle("on", x === bt); });
+      pintar();
+    });
+  });
+  fetch("/pulga.json?t=" + Date.now()).then(function (r) { return r.json(); })
+    .then(function (d) { todos = Array.isArray(d) ? d : []; pintar(); })
+    .catch(function () { pintar(); });
+})();
+</script>
+</body>
+</html>

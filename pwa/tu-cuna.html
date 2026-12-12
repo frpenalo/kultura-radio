@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>Tu cuña · Kultura Radio</title>
+<link rel="icon" href="/icons/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,700;9..144,900&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#071725; --surface:#0D2033;
+    --cream:#F4F7FB; --muted:rgba(244,247,251,.58); --faint:rgba(244,247,251,.09);
+    --rojo:#FF1744; --fuego:#FF6B00; --oro:#FFB800;
+    --grad:linear-gradient(100deg,#FF1744,#FF6B00 55%,#FFB800);
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{background:var(--bg);color:var(--cream);font-family:"Outfit",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+  .wrap{max-width:620px;margin:0 auto;padding:0 16px}
+  .top{border-bottom:1px solid var(--faint)}
+  .top .wrap{height:60px;display:flex;align-items:center}
+  .top img{height:24px;display:block}
+  main{padding:40px 0 70px}
+  .kick{font-size:12px;letter-spacing:.24em;color:var(--oro);text-transform:uppercase;font-weight:600;margin-bottom:12px}
+  h1{font-family:"Fraunces",serif;font-weight:900;font-size:clamp(30px,6vw,42px);line-height:1.08}
+  h1 .fire{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .lead{margin-top:14px;color:var(--muted);font-size:16.5px;line-height:1.6}
+  form{background:var(--surface);border:1px solid var(--faint);border-radius:22px;padding:28px 22px;margin-top:30px}
+  .campo{margin-bottom:20px}
+  label,.lbl{display:block;font-size:12.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600;margin-bottom:7px}
+  .opc{text-transform:none;letter-spacing:0;font-weight:400}
+  input{width:100%;background:#0A1B2B;border:1px solid rgba(244,247,251,.16);border-radius:12px;color:var(--cream);
+    font-family:inherit;font-size:15.5px;padding:13px 15px;outline:none;transition:border-color .15s}
+  input:focus{border-color:var(--fuego)}
+  .ayuda{font-size:13.5px;color:var(--muted);margin-top:7px;line-height:1.5}
+  .botones{display:flex;gap:8px;flex-wrap:wrap}
+  .botones label{flex:1;min-width:120px;margin:0;text-transform:none;letter-spacing:0;font-size:15px;color:var(--cream);
+    border:1px solid rgba(244,247,251,.16);border-radius:12px;padding:12px 10px;text-align:center;cursor:pointer;font-weight:500}
+  .botones input{position:absolute;opacity:0;width:1px;height:1px}
+  .botones label:has(input:checked){border-color:var(--oro);background:rgba(255,184,0,.1);color:var(--oro);font-weight:600}
+  .botones label:has(input:focus-visible){outline:2px solid var(--fuego)}
+  .cta{display:block;width:100%;border:none;cursor:pointer;background:var(--grad);color:#1A0608;font-family:inherit;font-weight:700;
+    font-size:16px;padding:15px 30px;border-radius:999px}
+  .cta:disabled{opacity:.5;cursor:not-allowed}
+  .ack{display:none;margin-top:14px;font-size:15px;line-height:1.55}
+  .listo{display:none;background:var(--surface);border:1px solid rgba(255,184,0,.35);border-radius:22px;padding:28px 22px;margin-top:30px;
+    font-size:16.5px;line-height:1.6}
+  .listo b{color:var(--oro)}
+  .sinlink{display:none;margin-top:24px;color:var(--muted);line-height:1.6}
+  .sinlink a,.listo a{color:var(--oro);font-weight:600;text-decoration:none}
+  .kfoot{margin-top:48px;padding:28px 16px 40px;border-top:1px solid rgba(244,247,251,.1);color:rgba(244,247,251,.6);font-size:14px;line-height:1.6;text-align:center}
+  .kfoot img{height:22px;width:auto;display:block;margin:0 auto 10px}
+  .kfoot span{display:block}
+  .kfoot .kf2{font-size:12.5px;opacity:.75;margin-top:2px}
+  .kfoot a{color:inherit;text-decoration:underline}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap"><a href="/"><img src="/icons/wordmark-radio.png" alt="Kultura Radio"></a></div></header>
+<main><div class="wrap">
+  <div class="kick">Pago recibido</div>
+  <h1>¡Gracias! Ahora cuéntanos de <span class="fire">tu cuña</span></h1>
+  <p class="lead">Con estos datos escribimos y grabamos tu anuncio de 30 segundos. Te lo mandamos por WhatsApp
+    para que lo escuches y lo apruebes antes de que salga al aire.</p>
+  <p class="lead">En 30 segundos caben unas 70 palabras: tu nombre (lo decimos dos veces, así se recuerda),
+    tu idea, dónde están y una forma de encontrarte. El eslogan y el horario van si caben.</p>
+
+  <p class="sinlink" id="sinLink">Este formulario se abre desde el link que te da el pago. Si llegaste aquí de otra forma,
+    escríbenos a <a href="mailto:hola@kulturaradio.com?subject=Mi%20cu%C3%B1a">hola@kulturaradio.com</a>.</p>
+
+  <form id="f">
+    <div class="campo"><label for="pron">Cómo se dice el nombre de tu negocio</label>
+      <input id="pron" maxlength="120" placeholder="Taquería El Güero" required>
+      <div class="ayuda">Escríbelo como suena si se presta a confusión. Ej: «Glamour Nails (glamur neils)».</div></div>
+    <div class="campo"><label for="msj">Qué quieres que la gente sepa</label>
+      <input id="msj" maxlength="150" placeholder="Tacos al pastor 2x1 todos los martes" required>
+      <div class="ayuda">Una idea principal. En una cuña, una idea se recuerda; tres se pierden.
+        <span id="msjCuenta">0</span>/150</div></div>
+    <div class="campo"><label for="vigencia">Si es una oferta, ¿hasta cuándo vale? <span class="opc">(opcional)</span></label>
+      <input id="vigencia" maxlength="80" placeholder="Hasta el 31 de diciembre">
+      <div class="ayuda">La cuña sale todo el mes: así no anunciamos algo que ya se acabó.</div></div>
+    <div class="campo"><label for="donde">Dónde están</label>
+      <input id="donde" maxlength="120" placeholder="Capital Boulevard, Raleigh" required></div>
+    <div class="campo"><label for="como">Cómo te buscan <span class="opc">(una sola forma)</span></label>
+      <input id="como" maxlength="80" placeholder="Búscanos en Instagram como El Güero Raleigh" required>
+      <div class="ayuda">Instagram, página web, WhatsApp o teléfono: escoge una. Un número dicho una vez en la radio casi nadie
+        lo recuerda: un nombre fácil de buscar o tu dirección funcionan mejor.</div></div>
+    <div class="campo"><span class="lbl">El tono</span>
+      <div class="botones">
+        <label><input type="radio" name="tono" value="alegre">Alegre y fiestero</label>
+        <label><input type="radio" name="tono" value="familiar">Cálido y familiar</label>
+        <label><input type="radio" name="tono" value="elegante">Elegante</label>
+      </div></div>
+    <div class="campo"><span class="lbl">La voz</span>
+      <div class="botones">
+        <label><input type="radio" name="voz" value="hombre">Hombre</label>
+        <label><input type="radio" name="voz" value="mujer">Mujer</label>
+      </div></div>
+    <div class="campo"><label for="eslogan">Eslogan <span class="opc">(si ya tienen uno)</span></label>
+      <input id="eslogan" maxlength="100" placeholder="El sabor de casa"></div>
+    <div class="campo"><label for="horario">Horario <span class="opc">(opcional)</span></label>
+      <input id="horario" maxlength="100" placeholder="Martes a domingo, 10 am a 9 pm"></div>
+    <button class="cta" type="submit" id="enviar">Enviar datos de mi cuña</button>
+    <div class="ack" id="ack"></div>
+  </form>
+
+  <div class="listo" id="listo"><b>¡Recibido!</b> Ya estamos trabajando en tu cuña. Te escribimos por WhatsApp
+    para que la escuches y nos digas si la aprobamos o le cambiamos algo. Si te equivocaste en algún dato, escríbenos a
+    <a href="mailto:hola@kulturaradio.com?subject=Mi%20cu%C3%B1a">hola@kulturaradio.com</a>.</div>
+</div></main>
+<footer class="kfoot">
+  <img src="/icons/wordmark-radio.png" alt="Kultura Radio">
+  <span>La que nos une · Carolina del Norte</span>
+  <span class="kf2">Kultura Radio es un proyecto de Softmedia · <a href="/privacidad">Política de privacidad</a> · <a href="/terminos">Términos</a></span>
+</footer>
+<script>
+(function(){
+  var $=function(id){return document.getElementById(id)};
+  var s=new URLSearchParams(location.search).get("s")||"";
+  if(!/^cs_(test|live)_[A-Za-z0-9]{10,200}$/.test(s)){$("f").style.display="none";$("sinLink").style.display="block";return;}
+  function marcado(n){var x=document.querySelector('input[name="'+n+'"]:checked');return x?x.value:""}
+  $("f").addEventListener("submit",function(e){
+    e.preventDefault();
+    var btn=$("enviar"),ack=$("ack");
+    function aviso(t){ack.style.display="block";ack.style.color="#FF8A9B";ack.textContent=t;}
+    if(!marcado("tono")||!marcado("voz")){aviso("Escoge el tono y la voz.");return;}
+    btn.disabled=true;btn.textContent="Enviando…";
+    fetch("/api/tu-cuna",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({s:s,pronunciacion:$("pron").value.trim(),mensaje:$("msj").value.trim(),
+        donde:$("donde").value.trim(),como_buscan:$("como").value.trim(),tono:marcado("tono"),voz:marcado("voz"),
+        eslogan:$("eslogan").value.trim(),horario:$("horario").value.trim(),vigencia:$("vigencia").value.trim()})})
+      .then(function(r){return r.json()})
+      .then(function(d){
+        if(d.status==="ok"){$("f").style.display="none";$("listo").style.display="block";scrollTo(0,0);return;}
+        btn.disabled=false;btn.textContent="Enviar datos de mi cuña";aviso(d.message||"No se pudo enviar.");
+      })
+      .catch(function(){btn.disabled=false;btn.textContent="Enviar datos de mi cuña";
+        aviso("No se pudo enviar. Escríbenos a hola@kulturaradio.com.");});
+  });
+  var msjEl=document.getElementById("msj"),cuenta=document.getElementById("msjCuenta");
+  msjEl.addEventListener("input",function(){cuenta.textContent=msjEl.value.length;});
+})();
+</script>
+</body>
+</html>

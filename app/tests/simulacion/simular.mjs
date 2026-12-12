@@ -1,4 +1,4 @@
-// Simulacion del reproductor de Kultura (src/player.js) con reloj falso.
+// Simulacion del motor clasico de Kultura (src/motor-expo.js, el de iPhone) con reloj falso.
 // Cada escenario carga el modulo desde cero y le da secuencias de estados
 // como las que produce expo-audio en el telefono (repetidas cada 1s, que es el
 // updateInterval real), y verifica la decision: reintentar, cambiar de
@@ -46,10 +46,12 @@ globalThis.fetch = async (url, opts) => {
 };
 
 // --- modulo bajo prueba (imports redirigidos al doble) ----------------------
-fs.copyFileSync(path.join(SRC, "theme.js"), path.join(AQUI, "theme.mjs"));
-const codigo = fs.readFileSync(path.join(SRC, "player.js"), "utf8")
+fs.writeFileSync(path.join(AQUI, "theme.mjs"), fs.readFileSync(path.join(SRC, "theme.js"), "utf8")
+  .replace(/import Constants from "expo-constants";/, 'const Constants = { expoConfig: { version: "prueba" } };'));
+const codigo = fs.readFileSync(path.join(SRC, "motor-expo.js"), "utf8")
   .replace('from "expo-audio"', 'from "./expo-audio-mock.mjs"')
   .replace('from "expo-modules-core"', 'from "./expo-modules-core-mock.mjs"')
+  .replace('import { Platform } from "react-native";', 'const Platform = { OS: "android" };')
   .replace('from "./theme"', 'from "./theme.mjs"');
 fs.writeFileSync(path.join(AQUI, "player-bajo-prueba.mjs"), codigo);
 const mock = await import(pathToFileURL(path.join(AQUI, "expo-audio-mock.mjs")).href);

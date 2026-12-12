@@ -47,14 +47,24 @@ BIENVENIDA = (
 # Botones de la bienvenida (plantilla quick-reply KR_WA_MENU_SID): el toque
 # llega con ButtonPayload = id. "Ideas y contacto" junta sugerencias y
 # contacto, que por dentro ya iban igual (bandeja, sin juez ni aire).
-BOTONES = {"cat_unir": "lo-que-nos-une", "cat_saludo": "saludos", "cat_ideas": "sugerencias"}
+# Menu principal (7-nov): cat_voz / cat_anuncio / cat_habla. "Tu voz al aire"
+# abre KR_WA_VOZ_SID con cat_saludo / cat_unir. cat_ideas queda por los
+# mensajes viejos que la gente todavia tenga en el chat.
+BOTONES = {"cat_unir": "lo-que-nos-une", "cat_saludo": "saludos", "cat_ideas": "habla",
+           "cat_voz": "voz", "cat_anuncio": "anuncio", "cat_habla": "habla",
+           "cat_negocio": "anuncio", "cat_pulga": "pulga"}
+# Categoria guardada -> modo del asistente cuando la persona escribe texto.
+MODO_ASISTENTE = {"voz": "voz", "saludos": "voz", "lo-que-nos-une": "voz", "anuncio": "anuncio",
+                  "habla": "habla", "sugerencias": "habla", "contacto": "habla"}
+PALABRAS_MENU = ("menu", "menú", "inicio", "opciones", "hola", "buenas", "buenos dias", "buenos días",
+                 "buenas tardes", "buenas noches", "hi", "hello")
 
-def _enviar_botones(desde, a):
-    """Manda la bienvenida con botones por REST. False si no se pudo (el
+def _enviar_botones(desde, a, clave="KR_WA_MENU_SID"):
+    """Manda una plantilla de botones por REST. False si no se pudo (el
     llamador cae al menu de texto)."""
     import base64, urllib.parse
     E = _h["E"]
-    csid = E.get("KR_WA_MENU_SID", "")
+    csid = E.get(clave, "")
     if not (csid and E.get("TWILIO_ACCOUNT") and desde and a):
         return False
     auth = base64.b64encode(("%s:%s" % (E["TWILIO_SID"], E["TWILIO_TOKEN"])).encode()).decode()
@@ -79,6 +89,13 @@ RESPUESTA_CAT = {
         "necesites de Kultura Radio (o mándalo en audio) y te respondemos pronto."),
     "contacto": ("\U0001F4AC Cuéntanos en qué te podemos ayudar y te "
         "respondemos pronto."),
+    "voz": ("\U0001F399️ ¿Qué quieres mandar? Escribe SALUDO para mandar un saludo al aire, "
+            "o HISTORIA para contarnos algo de lo que nos une."),
+    "anuncio": ("\U0001F4FB ¡Qué bueno que quieras anunciarte en Kultura! Pregúntame lo que "
+                "quieras: precios, cómo funciona, cuándo sale al aire tu anuncio."),
+    "pulga": "Escribe PULGA para publicar gratis en La Pulga de Kultura.",
+    "habla": ("\U0001F4AC ¡Aquí estamos! Pregúntanos lo que quieras de la radio, cuéntanos tu idea, "
+              "o si eres artista y quieres sonar en Kultura, dinos y te explicamos."),
 }
 
 JUEZ = """Eres el filtro de contenido de Kultura Radio, una emisora familiar latina. \
@@ -128,7 +145,7 @@ def _juzgar(cat, texto):
         return False, "transcripcion vacia o inentendible"
     try:
         body = json.dumps({"model": "claude-haiku-5-5", "max_tokens": 1000,
-            "messages": [{"role": "user", "content": JUEZ % (cat, texto[:700])}]}).encode()
+            "messages": [{"role": "user", "content": JUEZ % (cat, texto[:3000])}]}).encode()
         req = _ur.Request("https://api.anthropic.com/v1/messages", data=body,
             headers={"x-api-key": _h["E"].get("ANTHROPIC_API_KEY", ""),
                      "anthropic-version": "2023-06-01", "Content-Type": "application/json"})
@@ -164,6 +181,29 @@ def _descargar_audio(url):
                        "Basic " + base64.b64encode(("%s:%s" % (sid, tok)).encode()).decode())
     return urllib.request.urlopen(req, timeout=30).read()
 
+# Audio de oyentes: solo contenedores de audio y solo el archivo local.
+ENTRADA_AUDIO = ["-protocol_whitelist", "file",
+                 "-format_whitelist", "mov,mp3,aac,wav,caf,ogg,matroska,webm,amr,flac"]
+
+def _nota_a_texto(crudo_bytes):
+    tmp = "/tmp/voz-nota-%d" % int(time.time() * 1000)
+    open(tmp, "wb").write(crudo_bytes)
+    try:
+        r = subprocess.run(["ffmpeg", "-y"] + ENTRADA_AUDIO + ["-i", tmp, "-c:a", "libmp3lame",
+                            "-b:a", "64k", "-t", "120", tmp + ".mp3"], capture_output=True, timeout=120)
+        if r.returncode != 0:
+            return ""
+        if not PROCESO_AUDIO.acquire(timeout=60):
+            return ""
+        try:
+            return _h["transcribe"](tmp + ".mp3") or ""
+        finally:
+            PROCESO_AUDIO.release()
+    finally:
+        for f in (tmp, tmp + ".mp3"):
+            if os.path.exists(f):
+                os.remove(f)
+
 def procesar_audio(cat, tel, crudo_bytes, origen="whatsapp"):
     """Pipeline completo: bytes de audio -> mp3 -> transcripcion -> veredicto.
     Devuelve (ok, respuesta_al_oyente)."""
@@ -172,15 +212,21 @@ def procesar_audio(cat, tel, crudo_bytes, origen="whatsapp"):
     tmp = "/tmp/voz-%s" % base
     open(tmp, "wb").write(crudo_bytes)
     mp3tmp = tmp + ".mp3"
-    r = subprocess.run(["ffmpeg", "-y", "-i", tmp, "-af",
-                        "loudnorm=I=-15:TP=-1.5:LRA=7", "-c:a", "libmp3lame",
-                        "-b:a", "96k", mp3tmp], capture_output=True)
+    try:
+        r = subprocess.run(["ffmpeg", "-y"] + ENTRADA_AUDIO + ["-i", tmp, "-af",
+                            "loudnorm=I=-15:TP=-1.5:LRA=7", "-c:a", "libmp3lame",
+                            "-b:a", "96k", "-t", str(DUR_MAX + 1), mp3tmp],
+                           capture_output=True, timeout=120)
+    except subprocess.TimeoutExpired:
+        r = None
     os.remove(tmp)
-    if r.returncode != 0:
+    if r is None or r.returncode != 0:
+        if os.path.exists(mp3tmp):
+            os.remove(mp3tmp)
         return False, "No pude leer ese audio \U0001F648 ¿Lo intentas de nuevo?"
     dur = float(subprocess.run(["ffprobe", "-v", "quiet", "-show_entries",
                                 "format=duration", "-of", "csv=p=0", mp3tmp],
-                               capture_output=True, text=True).stdout.strip() or 0)
+                               capture_output=True, text=True, timeout=30).stdout.strip() or 0)
     if not (DUR_MIN <= dur <= DUR_MAX):
         os.remove(mp3tmp)
         return False, ("Tu audio dura %.0f segundos; buscamos entre %d y %d. "
@@ -312,10 +358,32 @@ def _hilo_aire():
         time.sleep(30)
 
 _por_numero = {}   # telefono -> [timestamps]; tope anti-spam del webhook
+SIDS_VISTOS = os.path.join(DIR, "sids-vistos.json")
+_sids_lock = threading.Lock()
+
+def _sid_visto(sid):
+    # Twilio reintenta el webhook si tardamos o fallamos: el mismo mensaje o la
+    # misma grabacion no se procesa (ni sale al aire) dos veces.
+    if not sid:
+        return False
+    with _sids_lock:
+        try:
+            vistos = json.load(open(SIDS_VISTOS))
+        except Exception:
+            vistos = []
+        if sid in vistos:
+            return True
+        vistos.append(sid)
+        tmp = SIDS_VISTOS + ".tmp"
+        json.dump(vistos[-2000:], open(tmp, "w"))
+        os.replace(tmp, SIDS_VISTOS)
+        return False
 
 def entrante(form):
     """Maneja un POST del webhook de Twilio. Devuelve bytes TwiML."""
     tel = form.get("From", [""])[0]
+    if _sid_visto(form.get("MessageSid", [""])[0]):
+        return _twiml_vacio()
     ahora_rl = time.time()
     lst = [t for t in _por_numero.get(tel, []) if ahora_rl - t < 3600]
     if len(lst) >= 30:
@@ -344,8 +412,26 @@ def entrante(form):
         cat = BOTONES[payload]
         estados[tel] = {"cat": cat, "ts": ahora}
         _guardar_estado(estados)
+        if cat == "voz" and _enviar_botones(form.get("To", [""])[0], tel, "KR_WA_VOZ_SID"):
+            return _twiml_vacio()
+        if payload == "cat_anuncio" and _enviar_botones(form.get("To", [""])[0], tel, "KR_WA_ANUNCIO_SID"):
+            return _twiml_vacio()
+        if cat == "pulga" and _h.get("pulga"):
+            return _twiml(_h["pulga"].INSTRUCCIONES)
         return _twiml(RESPUESTA_CAT[cat])
+    asis = _h.get("asistente")
 
+    pulga = _h.get("pulga")
+    if nmedia > 0 and cat == "pulga" and pulga:
+        ctype = form.get("MediaContentType0", [""])[0]
+        if not ctype.startswith("image"):
+            return _twiml("Para La Pulga mándame una FOTO de lo que vendes y escríbeme qué es, el precio y tu zona \U0001F4F8")
+        try:
+            crudo = _descargar_audio(form.get("MediaUrl0", [""])[0])
+        except Exception as e:
+            _h["log"]("pulga descarga error: %r" % e)
+            return _twiml("Se nos enredó el cable \U0001F648 Mándame la foto otra vez.")
+        return _twiml(pulga.foto(tel, crudo, form.get("Body", [""])[0]))
     if nmedia > 0:
         ctype = form.get("MediaContentType0", [""])[0]
         if not ctype.startswith("audio"):
@@ -357,8 +443,36 @@ def entrante(form):
         except Exception as e:
             _h["log"]("voz descarga error: %r" % e)
             return _twiml("Se nos enredó el cable \U0001F648 Intenta de nuevo en un rato.")
-        _ok, resp = procesar_audio(cat, tel, crudo)
+        if asis and cat in ("anuncio", "habla", "sugerencias", "contacto"):
+            if cat in ("habla", "sugerencias", "contacto") and asis.conversacion(tel).get("artista"):
+                return _twiml(asis.guardar_cancion(tel, crudo, ctype))
+            texto = _nota_a_texto(crudo)
+            if not texto.strip():
+                return _twiml("No te entendí bien el audio \U0001F648 ¿Me lo escribes?")
+            return _twiml(asis.responder(tel, MODO_ASISTENTE[cat], texto))
+        _ok, resp = procesar_audio("saludos" if cat == "voz" else cat, tel, crudo)
         return _twiml(resp)
+
+    if body in PALABRAS_MENU:
+        return bienvenida()
+    if pulga and body in ("pulga", "la pulga"):
+        estados[tel] = {"cat": "pulga", "ts": ahora}
+        _guardar_estado(estados)
+        return _twiml(pulga.INSTRUCCIONES)
+    if pulga and cat == "pulga" and body:
+        estados[tel] = {"cat": "pulga", "ts": ahora}
+        _guardar_estado(estados)
+        return _twiml(pulga.mensaje(tel, form.get("Body", [""])[0]))
+    if cat == "voz" and body in ("saludo", "1"):
+        cat = "saludos"
+    elif cat == "voz" and body in ("historia", "2"):
+        cat = "lo-que-nos-une"
+    if cat in ("saludos", "lo-que-nos-une") and est.get("cat") == "voz":
+        estados[tel] = {"cat": cat, "ts": ahora}
+        _guardar_estado(estados)
+        return _twiml(RESPUESTA_CAT[cat])
+    if asis and body and (cat in MODO_ASISTENTE or (not cat and body not in CATS)):
+        return _twiml(asis.responder(tel, MODO_ASISTENTE.get(cat, "auto"), form.get("Body", [""])[0].strip()))
 
     if body in CATS:
         cat = CATS[body]
@@ -390,9 +504,20 @@ def _twiml_voz(cuerpo):
             + "</Response>").encode("utf-8")
 
 _llamadas = {}   # CallSid -> From (el callback de grabacion no trae el From)
+_llamadas_por_numero = {}   # telefono -> [timestamps]
+LLAMADAS_POR_HORA = 6
 
 def llamada_entrante(form):
     sid = form.get("CallSid", [""])[0]
+    tel = form.get("From", [""])[0]
+    ahora = time.time()
+    lst = [t for t in _llamadas_por_numero.get(tel, []) if ahora - t < 3600]
+    if len(lst) >= LLAMADAS_POR_HORA:
+        return _twiml_voz('<Say language="es-MX" voice="Polly.Mia">Gracias por llamar a Kultura. '
+                          'Ya recibimos tus mensajes, intenta otra vez mas tarde.</Say><Hangup/>')
+    _llamadas_por_numero[tel] = lst + [ahora]
+    if len(_llamadas_por_numero) > 5000:
+        _llamadas_por_numero.clear()
     if sid:
         _llamadas[sid] = form.get("From", [""])[0]
         if len(_llamadas) > 500:
@@ -414,7 +539,7 @@ def llamada_grabacion(form):
     if (form.get("RecordingStatus", [""])[0] or "") != "completed":
         return
     url = form.get("RecordingUrl", [""])[0]
-    if not url:
+    if not url or _sid_visto(form.get("RecordingSid", [""])[0]):
         return
     if not url.endswith(".mp3"):
         url += ".mp3"

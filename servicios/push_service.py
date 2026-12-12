@@ -10,7 +10,7 @@
 #
 # Envia por el push service de Expo (gratis). Tokens en /opt/subwave/push/tokens.json;
 # los que Expo reporta DeviceNotRegistered (app desinstalada) se eliminan solos.
-import json, os, re, threading, urllib.request
+import hmac, json, os, re, threading, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HOST, PORT = "172.18.0.1", 8099
@@ -20,6 +20,17 @@ TOK_RX = re.compile(r"^Expo(nent)?PushToken\[[A-Za-z0-9_\-]{10,60}\]$")
 LOCK = threading.Lock()
 _altas_ip = {}   # ip -> [timestamps] de tokens nuevos (tope diario)
 MAX_TOKENS = 50000
+
+PUSH_KEY = "/opt/subwave/state/.push-key"
+
+def push_autorizado(h):
+    # /live y /send llegan a todos los telefonos: el bind a 172.18.0.1 no basta,
+    # cualquier contenedor o proceso del host alcanza esa IP.
+    try:
+        llave = open(PUSH_KEY).read().strip()
+    except OSError:
+        return False
+    return bool(llave) and hmac.compare_digest(h.headers.get("X-Kultura-Push", ""), llave)
 
 def load():
     try:
@@ -96,6 +107,8 @@ class H(BaseHTTPRequestHandler):
                     toks.append(t)
                     save(toks)
             return self._json(200, {"ok": True})
+        if self.path in ("/live", "/send") and not push_autorizado(self):
+            return self._json(403, {"error": "no autorizado"})
         if self.path == "/live":
             dj = str(data.get("dj") or "El DJ")[:40]
             # Async: Liquidsoap no debe esperar a que Expo responda.

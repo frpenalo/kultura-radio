@@ -17,13 +17,17 @@
 #   GET  /health                                        interno
 #
 # Escucha SOLO en 172.18.0.1 (gateway docker): invisible desde internet.
-import base64, json, os, re, subprocess, threading, time, urllib.error, urllib.request, uuid
+import base64, hmac, json, os, re, subprocess, threading, time, urllib.error, urllib.request, uuid
 
 # GEO — licencias Live365 cubren US, Canada, Reino Unido y Mexico (oct 2026).
 import importlib.util as _ilu
 _spec_vw = _ilu.spec_from_file_location("voz_whatsapp", "/opt/subwave/push/voz_whatsapp.py")
 vw = _ilu.module_from_spec(_spec_vw)
 _spec_vw.loader.exec_module(vw)
+
+_spec_cp = _ilu.spec_from_file_location("compras", "/opt/subwave/push/compras.py")
+compras = _ilu.module_from_spec(_spec_cp)
+_spec_cp.loader.exec_module(compras)
 
 _spec_tf = _ilu.spec_from_file_location("twilio_firma", "/opt/subwave/push/twilio_firma.py")
 twilio_firma = _ilu.module_from_spec(_spec_tf)
@@ -56,6 +60,74 @@ def cur_fila(x):
             "year": x.get("year"), "path": os.path.join(CUR_MUSICA, rel) if rel else ""}
 
 CUR_NAV_DB = "/opt/subwave/state/navidrome/navidrome.db"
+BLOCKLIST = "/opt/subwave/state/blocklist.json"
+PATRO_CFG = "/opt/subwave/pwa/patrocinio.json"
+PATRO_STATS = "/opt/subwave/state/patrocinio-stats.json"
+FAV_STATS = "/opt/subwave/state/favoritos-stats.json"
+_fav_ip = {}
+
+def fav_contar(titulo, artista, accion):
+    titulo, artista = titulo.strip()[:120], artista.strip()[:120]
+    if not titulo or accion not in ("agregar", "quitar"):
+        return False
+    k = (titulo + "|" + artista).lower()
+    with LOCK:
+        try:
+            d = json.load(open(FAV_STATS))
+        except Exception:
+            d = {}
+        c = d.setdefault(k, {"titulo": titulo, "artista": artista, "n": 0})
+        c["n"] = max(0, c["n"] + (1 if accion == "agregar" else -1))
+        tmp = FAV_STATS + ".tmp"
+        json.dump(d, open(tmp, "w"), ensure_ascii=False)
+        os.replace(tmp, FAV_STATS)
+    return True
+_patro_ip = {}
+_patro_visto = {}   # (ip, patrocinador, evento) -> ts: los reportes cuentan personas, no clics repetidos
+PATRO_REPETIDO_S = 30 * 60
+
+def patro_contar(pid, ev, plataforma):
+    try:
+        validos = {x.get("id") for x in json.load(open(PATRO_CFG)).get("patrocinadores", [])} | {"vacio"}
+    except Exception:
+        validos = {"vacio"}
+    if pid not in validos or ev not in ("vista", "toque") or plataforma not in ("app", "web"):
+        return False
+    dia = time.strftime("%Y-%m-%d")
+    with LOCK:
+        try:
+            d = json.load(open(PATRO_STATS))
+        except Exception:
+            d = {}
+        c = d.setdefault(dia, {}).setdefault(pid, {})
+        k = ev + "_" + plataforma
+        c[k] = c.get(k, 0) + 1
+        tmp = PATRO_STATS + ".tmp"
+        json.dump(d, open(tmp, "w"))
+        os.replace(tmp, PATRO_STATS)
+    return True
+BL_SUGERENCIAS = "/opt/subwave/state/blocklist-sugerencias.json"
+
+def bl_ids():
+    try:
+        return set(json.load(open(BLOCKLIST)).get("ids", []))
+    except Exception:
+        return set()
+
+def bl_cambiar(sid, bloquear):
+    with LOCK:
+        try:
+            d = json.load(open(BLOCKLIST))
+        except Exception:
+            d = {"ids": []}
+        ids = [i for i in d.get("ids", []) if i != sid]
+        if bloquear:
+            ids.append(sid)
+        d["ids"], d["count"] = ids, len(ids)
+        d.setdefault("manual", {})[sid] = bool(bloquear)
+        tmp = BLOCKLIST + ".tmp"
+        json.dump(d, open(tmp, "w"))
+        os.replace(tmp, BLOCKLIST)
 
 def cur_paths_por_id(ids):
     """ids subsonic -> ruta real en el host, via la base de Navidrome."""
@@ -93,6 +165,13 @@ def geo_pais(ip):
     except Exception:
         return None
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+def curador_autorizado(h):
+    # Caddy agrega X-Kultura-Curador solo en el handle protegido por basic_auth;
+    # cualquier otro camino al puerto (otra ruta de Caddy, la red de Docker) no la trae.
+    llave = E.get("CURADOR_PROXY_KEY", "")
+    return bool(llave) and hmac.compare_digest(h.headers.get("X-Kultura-Curador", ""), llave)
+
 
 HOST, PORT = "172.18.0.1", 8098
 STATE = "/opt/subwave/state"            # = /var/sub-wave dentro de los contenedores
@@ -144,6 +223,32 @@ def _hilo_np():
 threading.Thread(target=_hilo_np, daemon=True).start()
 _np_last_good = None
 _art_cache = {}
+
+import unicodedata
+from difflib import SequenceMatcher
+
+
+def _art_norm(s):
+    s = unicodedata.normalize("NFKD", str(s or "").lower())
+    s = "".join(c for c in s if not unicodedata.combining(c))
+    s = re.sub(r"\([^)]*\)|\[[^\]]*\]", " ", s)
+    return re.sub(r"[^a-z0-9]+", " ", s).strip()
+
+
+def _art_parecido(a, b):
+    a, b = _art_norm(a), _art_norm(b)
+    if not a or not b:
+        return False
+    if a == b or SequenceMatcher(None, a, b).ratio() >= 0.85:
+        return True
+    corto, largo = sorted((a, b), key=len)
+    return len(corto.split()) >= 2 and (" %s " % corto) in (" %s " % largo)
+
+
+def art_coincide(titulo, artista, res):
+    """El resultado de iTunes es esta canción: mismo título y al menos uno de sus artistas."""
+    nombres = re.split(r"\s*(?:,|&|/|;|\by\b|\bx\b|\bfeat\b\.?|\bft\b\.?|\bcon\b)\s*", str(artista or ""), flags=re.I)
+    return _art_parecido(titulo, res.get("trackName")) and any(_art_parecido(n, res.get("artistName")) for n in nombres)
 last_by_ip = {}
 _dedi_intentos = {}   # ip -> [timestamps] de intentos de dedicatoria (aprobados o no)
 _telem_ip = {}   # ip -> [timestamps] de reportes de vuelo
@@ -164,9 +269,35 @@ ANTHROPIC_KEY = E.get("ANTHROPIC_API_KEY", "")
 def log(msg):
     print(time.strftime("%H:%M:%S ") + msg, flush=True)
 
+# Audio de oyentes: solo contenedores de audio y solo el archivo local; sin
+# esto ffmpeg detecta playlists (hls/concat) y abre otros archivos.
+ENTRADA_AUDIO = ["-protocol_whitelist", "file",
+                 "-format_whitelist", "mov,mp3,aac,wav,caf,ogg,matroska,webm,amr,flac"]
+RECH_TOPE = 1 << 30
+
+def poda_rechazadas():
+    archivos = sorted((e.stat().st_mtime, e.stat().st_size, e.path)
+                      for e in os.scandir(RECH) if e.is_file())
+    total = sum(a[1] for a in archivos)
+    for _, tam, ruta in archivos:
+        if total <= RECH_TOPE * 0.8:
+            break
+        try:
+            os.remove(ruta)
+            total -= tam
+        except OSError:
+            pass
+
+def borra(*rutas):
+    for r in rutas:
+        try:
+            os.remove(r)
+        except OSError:
+            pass
+
 def ffprobe_dur(fp):
     try:
-        out = subprocess.run(["ffprobe", "-v", "quiet", "-show_entries",
+        out = subprocess.run(["ffprobe", "-v", "quiet"] + ENTRADA_AUDIO + ["-show_entries",
                               "format=duration", "-of", "csv=p=0", fp],
                              capture_output=True, text=True, timeout=15)
         return float(out.stdout.strip())
@@ -244,11 +375,59 @@ try:
 except Exception as _e:
     log("voz init error: %r" % _e)
 
+_spec_as = _ilu.spec_from_file_location("asistente", "/opt/subwave/push/asistente.py")
+asistente = _ilu.module_from_spec(_spec_as)
+_spec_as.loader.exec_module(asistente)
+try:
+    asistente.init(log=log, E=E, indice=vw._indice)
+    vw._h["asistente"] = asistente
+except Exception as _e:
+    log("asistente init error: %r" % _e)
+
+_spec_rp = _ilu.spec_from_file_location("reportes", "/opt/subwave/push/reportes.py")
+reportes = _ilu.module_from_spec(_spec_rp)
+_spec_rp.loader.exec_module(reportes)
+_rep_ip = {}
+
+_spec_oy = _ilu.spec_from_file_location("oyentes", "/opt/subwave/push/oyentes.py")
+oyentes = _ilu.module_from_spec(_spec_oy)
+_spec_oy.loader.exec_module(oyentes)
+
+try:
+    _spec_rd = _ilu.spec_from_file_location("redes", "/opt/subwave/push/redes.py")
+    redes = _ilu.module_from_spec(_spec_rd)
+    _spec_rd.loader.exec_module(redes)
+except Exception as _e:
+    redes = None
+    print("redes no cargó: %r" % _e, flush=True)
+
+_spec_pu = _ilu.spec_from_file_location("pulga", "/opt/subwave/push/pulga.py")
+pulga = _ilu.module_from_spec(_spec_pu)
+_spec_pu.loader.exec_module(pulga)
+try:
+    pulga.init(log=log, E=E)
+    vw._h["pulga"] = pulga
+except Exception as _e:
+    log("pulga init error: %r" % _e)
+
+_spec_co = _ilu.spec_from_file_location("correo", "/opt/subwave/push/correo.py")
+correo = _ilu.module_from_spec(_spec_co)
+_spec_co.loader.exec_module(correo)
+
+_spec_an = _ilu.spec_from_file_location("anuncios", "/opt/subwave/push/anuncios.py")
+anuncios = _ilu.module_from_spec(_spec_an)
+_spec_an.loader.exec_module(anuncios)
+try:
+    anuncios.init(log=log, E=E, avisar=correo.avisar)
+except Exception as _e:
+    log("anuncios init error: %r" % _e)
+_anuncio_ip = {}
+
 _spec_ap = _ilu.spec_from_file_location("apoyos", "/opt/subwave/push/apoyos.py")
 apoyos = _ilu.module_from_spec(_spec_ap)
 _spec_ap.loader.exec_module(apoyos)
 try:
-    apoyos.init(log=log, E=E, encolar_aire=vw.encolar_aire)
+    apoyos.init(log=log, E=E, encolar_aire=vw.encolar_aire, anuncio=anuncios.pago)
 except Exception as _e:
     log("apoyos init error: %r" % _e)
 
@@ -284,6 +463,14 @@ def parrilla_shows():
         log("parrilla error: %r" % e)
     return _parr_cache[1]
 
+def en_fechas(sh, dt):
+    """"fechas": ["MM-DD", "MM-DD"] (inclusive, puede cruzar el año) limita un show a una temporada."""
+    f = sh.get("fechas")
+    if not (isinstance(f, list) and len(f) == 2):
+        return True
+    md = dt.strftime("%m-%d")
+    return (f[0] <= md <= f[1]) if f[0] <= f[1] else (md >= f[0] or md <= f[1])
+
 def show_en_el_aire(dt=None):
     dt = dt or __import__("datetime").datetime.now(ZoneInfo("America/New_York"))
     h, wd = dt.hour, (dt.weekday() + 1) % 7   # 0=domingo, como en el JSON
@@ -295,6 +482,9 @@ def show_en_el_aire(dt=None):
             continue
         dia = (wd + 6) % 7 if (wraps and h < sh["hasta"]) else wd
         if dia not in sh.get("dias", []):
+            continue
+        madrugada = wraps and h < sh["hasta"]
+        if not en_fechas(sh, dt - __import__("datetime").timedelta(days=1) if madrugada else dt):
             continue
         if best is None or sh.get("prio", 1) > best.get("prio", 1):
             best = sh
@@ -393,6 +583,9 @@ class H(BaseHTTPRequestHandler):
         self.wfile.write(b)
 
     def do_GET(self):
+        if self.path.startswith("/curador") and not curador_autorizado(self):
+            return self._json(403, {"error": "no autorizado"})
+        ruta = self.path.split("?", 1)[0]
         if self.path == "/health":
             return self._json(200, {"ok": True})
         if self.path.split("?")[0] == "/salud":
@@ -449,6 +642,13 @@ class H(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
+        if self.path.split("?")[0] == "/geo-check":
+            ip = self.headers.get("X-Forwarded-For", self.client_address[0]).split(",")[0].strip()
+            pais = geo_pais(ip)
+            self.send_response(204 if pais is None or pais in GEO_PERMITIDOS else 403)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         if self.path.split("?")[0] == "/geo":
             ip = self.headers.get("X-Forwarded-For", self.client_address[0]).split(",")[0].strip()
             pais = geo_pais(ip)
@@ -468,7 +668,7 @@ class H(BaseHTTPRequestHandler):
             dia_de = lambda s_: (s_["dias"][0] if len(s_.get("dias", [])) < 7 else None)
             semana = [{"id": x["id"], "nombre": x["nombre"], "desc": x.get("desc", ""),
                        "dias": x.get("dias", []), "desde": x["desde"], "hasta": x["hasta"]}
-                      for x in parrilla_shows()]
+                      for x in parrilla_shows() if en_fechas(x, now)]
             ahora = None
             if sh:
                 ahora = {"id": sh["id"], "nombre": sh["nombre"], "desc": sh.get("desc", ""),
@@ -540,11 +740,12 @@ class H(BaseHTTPRequestHandler):
                 else:
                     try:
                         import urllib.parse as _up
-                        q = _up.urlencode({"media": "music", "limit": 1,
+                        q = _up.urlencode({"media": "music", "entity": "song", "limit": 10,
                                            "term": "%s %s" % (np.get("artist") or "", np["title"])})
                         it = json.load(urllib.request.urlopen(
                             "https://itunes.apple.com/search?" + q, timeout=6))
-                        res = (it.get("results") or [{}])[0]
+                        res = next((r for r in it.get("results") or []
+                                    if art_coincide(np["title"], np.get("artist"), r)), {})
                         art = (res.get("artworkUrl100") or "").replace("100x100", "512x512")
                         _art_cache[k] = art if "mzstatic.com" in art else None
                         if len(_art_cache) > 500:
@@ -592,7 +793,7 @@ class H(BaseHTTPRequestHandler):
             except Exception as e:
                 log("songs search error: %r" % e)
                 return self._json(200, {"songs": []})
-        if self.path.startswith("/curador/voces/oir"):
+        if ruta == "/curador/voces/oir":
             import urllib.parse as _up
             f = _up.parse_qs(_up.urlparse(self.path).query).get("f", [""])[0]
             rp = os.path.realpath(f)
@@ -604,13 +805,13 @@ class H(BaseHTTPRequestHandler):
             else:
                 self._json(404, {"error": "no"})
             return
-        if self.path.startswith("/curador/voces"):
+        if ruta == "/curador/voces":
             import urllib.parse as _up
             qs = _up.parse_qs(_up.urlparse(self.path).query)
             return self._json(200, {"voces": vw.listar(
                 cat=(qs.get("cat", [""])[0] or None),
                 estado=(qs.get("estado", [""])[0] or None))})
-        if self.path.startswith("/curador/lista"):
+        if ruta == "/curador/lista":
             import urllib.parse as _up
             qs = _up.parse_qs(_up.urlparse(self.path).query)
             q = (qs.get("q", [""])[0] or "").strip()[:60]
@@ -633,13 +834,15 @@ class H(BaseHTTPRequestHandler):
                     songs = []
                 filas = [cur_fila(x) for x in songs]
                 reales = cur_paths_por_id([f["id"] for f in filas if f["id"]])
+                bloq = bl_ids()
                 for f in filas:
                     f["path"] = reales.get(f["id"], "")
+                    f["bloqueada"] = f["id"] in bloq
                 return self._json(200, {"songs": filas, "generos": CUR_GENEROS})
             except Exception as e:
                 log("curador lista error: %r" % e)
                 return self._json(500, {"error": str(e)})
-        if self.path.startswith("/curador/oir"):
+        if ruta == "/curador/oir":
             import urllib.parse as _up
             sid = _up.parse_qs(_up.urlparse(self.path).query).get("id", [""])[0]
             if not sid:
@@ -659,7 +862,72 @@ class H(BaseHTTPRequestHandler):
             except Exception:
                 pass
             return
-        if self.path.startswith("/curador/papelera"):
+        if ruta == "/curador/bloqueadas":
+            import sqlite3
+            try:
+                sug = json.load(open(BL_SUGERENCIAS))
+            except Exception:
+                sug = {}
+            try:
+                ids = sorted(bl_ids())
+                con = sqlite3.connect("file:%s?mode=ro" % CUR_NAV_DB, uri=True, timeout=5)
+                try:
+                    filas = []
+                    for i in ids:
+                        r = con.execute("SELECT title, artist, album, genre FROM media_file WHERE id=?",
+                                        (i,)).fetchone()
+                        if r:
+                            filas.append({"id": i, "title": r[0], "artist": r[1], "album": r[2],
+                                          "genre": r[3], "sugerencia": sug.get(i, "revisar")})
+                finally:
+                    con.close()
+                return self._json(200, {"songs": filas, "total": len(ids)})
+            except Exception as e:
+                log("curador bloqueadas error: %r" % e)
+                return self._json(500, {"error": str(e)})
+        if ruta == "/reporte-datos":
+            ip = self.headers.get("X-Forwarded-For", self.client_address[0]).split(",")[0].strip()
+            ahora = time.time()
+            with LOCK:
+                lst = [t for t in _rep_ip.get(ip, []) if ahora - t < 3600]
+                if len(lst) >= 60:
+                    return self._json(429, {"error": "demasiados pedidos"})
+                _rep_ip[ip] = lst + [ahora]
+                if len(_rep_ip) > 20000:
+                    _rep_ip.clear()
+            import urllib.parse as _up
+            token = _up.parse_qs(self.path.split("?", 1)[1] if "?" in self.path else "").get("t", [""])[0]
+            try:
+                d = reportes.datos(token)
+            except Exception as e:
+                log("reporte error: %r" % e)
+                return self._json(500, {"error": "no disponible"})
+            return self._json(200, d) if d else self._json(404, {"error": "no existe"})
+        if ruta == "/curador/redes":
+            try:
+                return self._json(200, redes.panel())
+            except Exception as e:
+                log("curador redes error: %r" % e)
+                return self._json(500, {"error": str(e)})
+        if ruta == "/curador/campanas":
+            try:
+                return self._json(200, oyentes.campanas())
+            except Exception as e:
+                log("curador campanas error: %r" % e)
+                return self._json(500, {"error": str(e)})
+        if ruta == "/curador/oyentes":
+            try:
+                return self._json(200, oyentes.resumen())
+            except Exception as e:
+                log("curador oyentes error: %r" % e)
+                return self._json(500, {"error": str(e)})
+        if ruta == "/curador/anunciantes":
+            try:
+                return self._json(200, anuncios.resumen())
+            except Exception as e:
+                log("curador anunciantes error: %r" % e)
+                return self._json(500, {"error": str(e)})
+        if ruta == "/curador/papelera":
             try:
                 os.makedirs(CUR_PAPELERA, exist_ok=True)
                 archivos = sorted(os.listdir(CUR_PAPELERA))
@@ -669,6 +937,28 @@ class H(BaseHTTPRequestHandler):
         self._json(404, {"error": "not found"})
 
     def do_POST(self):
+        if self.path.startswith("/curador") and not curador_autorizado(self):
+            return self._json(403, {"error": "no autorizado"})
+        if self.path == "/visita":
+            ip = self.headers.get("X-Forwarded-For", self.client_address[0]).split(",")[0].strip()
+            try:
+                n = min(int(self.headers.get("Content-Length", 0)), 200)
+                oyentes.visita(json.loads(self.rfile.read(n) or b"{}"), ip)
+            except Exception:
+                pass
+            self.send_response(204)
+            self.end_headers()
+            return
+        if self.path == "/oyente":
+            ip = self.headers.get("X-Forwarded-For", self.client_address[0]).split(",")[0].strip()
+            try:
+                n = min(int(self.headers.get("Content-Length", 0)), 300)
+                oyentes.aviso(json.loads(self.rfile.read(n) or b"{}"), ip)
+            except Exception:
+                pass
+            self.send_response(204)
+            self.end_headers()
+            return
         if self.path == "/telemetria":
             ip = self.headers.get("X-Forwarded-For", self.client_address[0]).split(",")[0].strip()
             ahora = time.time()
@@ -749,12 +1039,18 @@ class H(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(xml)
             return
-        if self.path.startswith("/curador/") and \
-                "application/json" not in (self.headers.get("Content-Type") or ""):
-            return self._json(415, {"error": "se requiere JSON"})
-        if self.path.startswith("/curador/") and self.headers.get("Origin") and \
-                self.headers.get("Origin") != "https://kulturaradio.com":
-            return self._json(403, {"error": "origen no permitido"})
+        if self.path.startswith("/curador/"):
+            ct = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+            if ct != "application/json":
+                return self._json(415, {"error": "se requiere JSON"})
+            if self.headers.get("Origin") != "https://kulturaradio.com":
+                return self._json(403, {"error": "origen no permitido"})
+            try:
+                largo = int(self.headers.get("Content-Length", 0) or 0)
+            except ValueError:
+                largo = -1
+            if not 0 <= largo <= 65536:
+                return self._json(413, {"error": "cuerpo invalido"})
         if self.path == "/curador/voces/borrar":
             try:
                 n = int(self.headers.get("Content-Length", 0))
@@ -787,6 +1083,78 @@ class H(BaseHTTPRequestHandler):
                 return self._json(200, {"ok": True})
             except Exception as e:
                 log("curador editar error: %r" % e)
+                return self._json(500, {"error": str(e)})
+        if self.path == "/pulga-reporte":
+            ip = self.headers.get("X-Forwarded-For", self.client_address[0]).split(",")[0].strip()
+            try:
+                n = min(int(self.headers.get("Content-Length", 0)), 256)
+                d = json.loads(self.rfile.read(n) or b"{}")
+                ok = pulga.reportar(str(d.get("id", ""))[:16], ip)
+                return self._json(200 if ok else 404, {"ok": ok})
+            except Exception:
+                return self._json(400, {"ok": False})
+        if self.path == "/favorito":
+            ip = self.headers.get("X-Forwarded-For", self.client_address[0]).split(",")[0].strip()
+            ahora = time.time()
+            with LOCK:
+                lst = [t for t in _fav_ip.get(ip, []) if ahora - t < 3600]
+                if len(lst) >= 120:
+                    return self._json(429, {"ok": False})
+                _fav_ip[ip] = lst + [ahora]
+                if len(_fav_ip) > 20000:
+                    _fav_ip.clear()
+            try:
+                n = min(int(self.headers.get("Content-Length", 0)), 1024)
+                d = json.loads(self.rfile.read(n) or b"{}")
+                ok = fav_contar(str(d.get("titulo", "")), str(d.get("artista", "")), str(d.get("accion", "")))
+                return self._json(200 if ok else 400, {"ok": ok})
+            except Exception:
+                return self._json(400, {"ok": False})
+        if self.path == "/patrocinio":
+            ip = self.headers.get("X-Forwarded-For", self.client_address[0]).split(",")[0].strip()
+            ahora = time.time()
+            with LOCK:
+                lst = [t for t in _patro_ip.get(ip, []) if ahora - t < 3600]
+                if len(lst) >= 200:
+                    return self._json(429, {"ok": False})
+                _patro_ip[ip] = lst + [ahora]
+                if len(_patro_ip) > 20000:
+                    _patro_ip.clear()
+            try:
+                n = min(int(self.headers.get("Content-Length", 0)), 512)
+                d = json.loads(self.rfile.read(n) or b"{}")
+                clave = (ip, str(d.get("id", ""))[:40], str(d.get("ev", "")))
+                with LOCK:
+                    if ahora - _patro_visto.get(clave, 0) < PATRO_REPETIDO_S:
+                        return self._json(200, {"ok": True})
+                    if len(_patro_visto) > 50000:
+                        _patro_visto.clear()
+                ok = patro_contar(clave[1], clave[2], str(d.get("p", "")))
+                if ok:
+                    with LOCK:
+                        _patro_visto[clave] = ahora
+                return self._json(200 if ok else 400, {"ok": ok})
+            except Exception:
+                return self._json(400, {"ok": False})
+        if self.path == "/curador/redes":
+            try:
+                n = int(self.headers.get("Content-Length", 0))
+                d = json.loads(self.rfile.read(n) or b"{}")
+                return self._json(200, redes.accion(d))
+            except Exception as e:
+                log("curador redes error: %r" % e)
+                return self._json(500, {"error": str(e)})
+        if self.path == "/curador/bloquear":
+            try:
+                n = min(int(self.headers.get("Content-Length", 0)), 4096)
+                d = json.loads(self.rfile.read(n) or b"{}")
+                sid = str(d.get("id", ""))
+                if not re.fullmatch(r"[A-Za-z0-9]{1,40}", sid):
+                    return self._json(400, {"error": "id invalido"})
+                bl_cambiar(sid, bool(d.get("bloquear")))
+                log("curador %s una cancion" % ("bloqueo" if d.get("bloquear") else "libero"))
+                return self._json(200, {"ok": True})
+            except Exception as e:
                 return self._json(500, {"error": str(e)})
         if self.path == "/curador/borrar":
             try:
@@ -830,9 +1198,31 @@ class H(BaseHTTPRequestHandler):
                     log("curador rescan error: %r" % e)
             threading.Thread(target=_rescan, daemon=True).start()
             return self._json(200, {"ok": True, "nota": "re-escaneo lanzado"})
+        if self.path in ("/anuncio-inicio", "/tu-cuna"):
+            ip = self.headers.get("X-Forwarded-For", self.client_address[0]).split(",")[0].strip()
+            ahora = time.time()
+            with LOCK:
+                lst = [t for t in _anuncio_ip.get(ip, []) if ahora - t < 3600]
+                if len(lst) >= 12:
+                    return self._json(429, {"status": "error",
+                        "message": "Demasiados intentos. Escribenos a hola@kulturaradio.com."})
+                lst.append(ahora)
+                _anuncio_ip[ip] = lst
+            try:
+                n = int(self.headers.get("Content-Length", 0) or 0)
+                if not 0 < n <= 8192:
+                    return self._json(400, {"status": "error", "message": "Datos invalidos."})
+                d = json.loads(self.rfile.read(n))
+                if not isinstance(d, dict):
+                    raise ValueError("no es objeto")
+                f = anuncios.inicio if self.path == "/anuncio-inicio" else anuncios.datos_cuna
+                return self._json(*f(d))
+            except Exception as e:
+                log("anuncios %s error: %r" % (self.path, e))
+                return self._json(400, {"status": "error", "message": "Datos invalidos."})
         if self.path == "/anunciante":
-            # Lead de la landing /anunciate. Sin backend de correo: queda en
-            # anunciantes.log y Francisco lo revisa; cooldown suave por IP.
+            # Lead de la landing /anunciate: queda en anunciantes.log (Curador) y le
+            # avisa a Francisco por correo; cooldown suave por IP.
             ip = self.headers.get("X-Forwarded-For", self.client_address[0]).split(",")[0].strip()
             now = time.time()
             with LOCK:
@@ -852,7 +1242,9 @@ class H(BaseHTTPRequestHandler):
                     return self._json(400, {"status": "error", "message": "Falta el negocio o el contacto."})
                 with open(STATE + "/anunciantes.log", "a", encoding="utf-8") as f:
                     f.write(json.dumps(lead, ensure_ascii=False) + "\n")
-                log("ANUNCIANTE: %s / %s / %s" % (lead["negocio"], lead["contacto"], lead["interes"]))
+                log("ANUNCIANTE: solicitud nueva")
+                correo.avisar(log, "Anunciante quiere que lo llames · " + lead["negocio"], [
+                    ("Negocio", lead["negocio"]), ("Contacto", lead["contacto"]), ("Interés", lead["interes"])])
                 return self._json(200, {"status": "ok",
                     "message": "Recibido. Te contactamos en menos de 24 horas."})
             except Exception as e:
@@ -862,19 +1254,6 @@ class H(BaseHTTPRequestHandler):
             return self._json(404, {"error": "not found"})
         ip = self.headers.get("X-Forwarded-For", self.client_address[0]).split(",")[0].strip()
         now = time.time()
-        with LOCK:
-            if now - last_by_ip.get(ip, 0) < COOLDOWN_S:
-                return self._json(429, {"status": "cooldown",
-                    "message": "Ya mandaste una dedicatoria hace poquito, espera unos minutos."})
-            intentos = [t for t in _dedi_intentos.get(ip, []) if now - t < 3600]
-            if len(intentos) >= 6:
-                _dedi_intentos[ip] = intentos
-                return self._json(429, {"status": "cooldown",
-                    "message": "Ya mandaste varias dedicatorias, intenta mas tarde."})
-            intentos.append(now)
-            _dedi_intentos[ip] = intentos
-            if len(_dedi_intentos) > 20000:
-                _dedi_intentos.clear()
         try:
             n = int(self.headers.get("Content-Length") or 0)
             if n > MAX_B64 + 4096:
@@ -886,31 +1265,84 @@ class H(BaseHTTPRequestHandler):
             if ext not in ("m4a", "mp3", "aac", "wav", "3gp", "caf"):
                 ext = "m4a"
             audio = base64.b64decode(data["audio"])
+            compra = data.get("compra")
         except Exception:
             return self._json(400, {"status": "rejected", "message": "Datos invalidos."})
+
+        self._clave, self._datos_compra = None, None
+        if song and compra:
+            try:
+                self._clave, self._datos_compra = compras.reservar(compra)
+            except compras.CompraInvalida as e:
+                log("compra rechazada: %s" % e)
+                if e.olvidar:
+                    return self._json(402, {"status": "pago", "compra": "invalida",
+                        "message": "Ese pago ya venció o ya se usó. Vuelve a tocar el botón para dedicar con tu canción."})
+                return self._json(402, {"status": "pago",
+                    "message": "No pudimos confirmar tu compra. Si ya pagaste, intenta de nuevo en un momento."})
+            except Exception as e:
+                log("compra sin verificar (error): %r" % e)
+                return self._json(503, {"status": "pago",
+                    "message": "No pudimos confirmar tu compra ahora mismo. Intenta en un momento: no se te cobra dos veces."})
+        elif song and compras.pago_obligatorio():
+            return self._json(402, {"status": "pago",
+                "message": "La dedicatoria con canción cuesta $0.99. Actualiza la app para dedicar."})
+        try:
+            return self._dedi(ip, now, name, song, ext, audio)
+        finally:
+            if self._clave:
+                compras.liberar(self._clave)
+
+    def _dedi(self, ip, now, name, song, ext, audio):
+        if not self._clave:
+            with LOCK:
+                if now - last_by_ip.get(ip, 0) < COOLDOWN_S:
+                    return self._json(429, {"status": "cooldown",
+                        "message": "Ya mandaste una dedicatoria hace poquito, espera unos minutos."})
+                intentos = [t for t in _dedi_intentos.get(ip, []) if now - t < 3600]
+                if len(intentos) >= 6:
+                    _dedi_intentos[ip] = intentos
+                    return self._json(429, {"status": "cooldown",
+                        "message": "Ya mandaste varias dedicatorias, intenta mas tarde."})
+                intentos.append(now)
+                _dedi_intentos[ip] = intentos
+                if len(_dedi_intentos) > 20000:
+                    _dedi_intentos.clear()
 
         did = time.strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:6]
         raw = "%s/raw-%s.%s" % (RECH, did, ext)
         mp3 = "%s/%s.mp3" % (DEDIS, did)
+        if sum(e.stat().st_size for e in os.scandir(RECH) if e.is_file()) > RECH_TOPE:
+            poda_rechazadas()
         open(raw, "wb").write(audio)
 
         dur = ffprobe_dur(raw)
         if not (DUR_MIN <= dur <= DUR_MAX):
+            borra(raw)
             return self._json(200, {"status": "rejected",
                 "message": "La grabacion debe durar entre 2 y 15 segundos."})
 
         if not vw.PROCESO_AUDIO.acquire(timeout=60):
+            borra(raw)
             return self._json(503, {"status": "rejected",
                 "message": "Estamos recibiendo muchas dedicatorias, intenta en un ratito."})
         try:
             # Normalizar volumen y convertir a mp3 (lo que sea que mande el telefono)
-            conv = subprocess.run(["ffmpeg", "-y", "-i", raw, "-af",
+            conv = subprocess.run(["ffmpeg", "-y"] + ENTRADA_AUDIO + ["-i", raw, "-af",
                                    "loudnorm=I=-16:TP=-1.5:LRA=11", "-ac", "1",
-                                   "-ar", "44100", "-b:a", "128k", mp3],
+                                   "-ar", "44100", "-b:a", "128k", "-t", str(DUR_MAX), mp3],
                                   capture_output=True, timeout=60)
             if conv.returncode != 0 or not os.path.exists(mp3):
                 log("ffmpeg fallo en %s" % did)
+                borra(raw, mp3)
                 return self._json(200, {"status": "rejected", "message": "No pude procesar el audio, intenta de nuevo."})
+            # La duracion que vale es la del audio que sale al aire, no la que
+            # declara el archivo subido.
+            dur = ffprobe_dur(mp3)
+            if not (DUR_MIN <= dur <= DUR_MAX + 0.5):
+                borra(raw, mp3)
+                return self._json(200, {"status": "rejected",
+                    "message": "La grabacion debe durar entre 2 y 15 segundos."})
             text = transcribe(mp3)
             ok, motivo = moderate(text)
         finally:
@@ -921,17 +1353,24 @@ class H(BaseHTTPRequestHandler):
 
         if not ok:
             os.replace(mp3, "%s/%s.mp3" % (RECH, did))
+            borra(raw)
             return self._json(200, {"status": "rejected",
-                "message": "No pudimos poner tu dedicatoria esta vez. Intenta con otro mensaje."})
+                "message": "No pudimos poner tu dedicatoria esta vez. Graba otro mensaje: tu compra sigue vigente."
+                           if self._clave else "No pudimos poner tu dedicatoria esta vez. Intenta con otro mensaje."})
 
         os.remove(raw)
         with LOCK:
             last_by_ip[ip] = now
         cpath = "/var/sub-wave/dedis/%s.mp3" % did
         if song:
+            usada = {}
+            if self._clave:
+                compras.confirmar(self._clave, self._datos_compra, did, name, song)
+                self._clave = None
+                usada = {"compra": "usada"}
             threading.Thread(target=dedi_with_song, daemon=True, args=(cpath, song, name)).start()
-            return self._json(200, {"status": "ok",
-                "message": "¡Aprobada! Tu saludo sonará justo cuando arranque tu canción, en unos minutos. \U0001F399"})
+            return self._json(200, dict({"status": "ok",
+                "message": "¡Aprobada! Tu saludo sonará justo cuando arranque tu canción, en unos minutos. \U0001F399"}, **usada))
         aired = play_on_air(cpath)
         return self._json(200, {"status": "ok",
             "message": "Tu dedicatoria va al aire en un momento. \U0001F399" if aired
@@ -944,6 +1383,8 @@ if __name__ == "__main__":
     os.makedirs(RECH, exist_ok=True)
     if not OPENAI_KEY or not ANTHROPIC_KEY:
         log("FALTAN LLAVES en .env; el servicio rechazara todo")
-    threading.Thread(target=ident_loop, daemon=True).start()
+    # 17-nov: el anuncio del show lo hace el controlador (queue.ts krAnunciarShow) al empezar la
+    # primera canción del show nuevo; por reloj caía encima de la última del bloque anterior.
+    # threading.Thread(target=ident_loop, daemon=True).start()
     log("dedi service en %s:%d" % (HOST, PORT))
     ThreadingHTTPServer((HOST, PORT), H).serve_forever()

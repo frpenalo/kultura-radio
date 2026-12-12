@@ -97,6 +97,20 @@ def load_pool(kind):
 def save_pool(kind, pool):
     json.dump(pool, open(KINDS[kind]["file"], "w"), ensure_ascii=False)
 
+# Cortina del segmento (Proyectos/kultura-radio/cortinas). Va por el canal de voz
+# (say.txt) justo antes del texto; si el archivo no esta, el segmento sale sin ella.
+def poner_cortina(nombre):
+    import os as _os, time as _time
+    if not _os.path.exists("/opt/subwave/state/cortinas/%s.mp3" % nombre):
+        return False
+    for _ in range(40):
+        if not _os.path.exists("/opt/subwave/state/say.txt"):
+            open("/opt/subwave/state/say.txt", "w").write("/var/sub-wave/cortinas/%s.mp3" % nombre)
+            print("cortina en el aire:", nombre)
+            return True
+        _time.sleep(0.25)
+    return False
+
 def main():
     if len(sys.argv) < 2 or sys.argv[1] not in KINDS:
         print("uso: <cultural|frase> [--gen N] [--force] [--dry]")
@@ -141,6 +155,12 @@ def main():
     print(script)
     if dry:
         return
+    if kind == "cultural" and poner_cortina("cultural"):
+        # La cortina ya presento el segmento: fuera la entrada guardada en la capsula.
+        for entrada in ("Minuto Kultural.", "Minuto Kultural,", "Minuto Kultural"):
+            if script.startswith(entrada):
+                script = script[len(entrada):].strip()
+                break
     data = json.dumps({"text": script, "kind": "dj-speak", "mode": "raw"}).encode("utf-8")
     req = urllib.request.Request(BASE + "/dj/say", data=data,
         headers={"Content-Type": "application/json", "Authorization": AUTH})

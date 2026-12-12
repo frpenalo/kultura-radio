@@ -93,6 +93,20 @@ def claude(prompt):
         headers={"x-api-key": KEY, "anthropic-version": "2023-06-01", "content-type": "application/json"})
     return json.load(urllib.request.urlopen(req, timeout=60))["content"][0]["text"].strip()
 
+# Cortina del segmento (Proyectos/kultura-radio/cortinas). Va por el canal de voz
+# (say.txt) justo antes del texto; si el archivo no esta, el segmento sale sin ella.
+def poner_cortina(nombre):
+    import os as _os, time as _time
+    if not _os.path.exists("/opt/subwave/state/cortinas/%s.mp3" % nombre):
+        return False
+    for _ in range(40):
+        if not _os.path.exists("/opt/subwave/state/say.txt"):
+            open("/opt/subwave/state/say.txt", "w").write("/var/sub-wave/cortinas/%s.mp3" % nombre)
+            print("cortina en el aire:", nombre)
+            return True
+        _time.sleep(0.25)
+    return False
+
 def main():
     force = "--force" in sys.argv
     dry = "--dry" in sys.argv
@@ -115,19 +129,18 @@ def main():
         "Eres el locutor de Kultura Radio, emisora latina del Triangle (Raleigh, NC). "
         "Hablas en espanol caribeno dominicano, de TU (jamas vos ni voseo). "
         "Escribe una capsula deportiva CORTA para radio, MAXIMO 430 caracteres "
-        "(es para texto-a-voz, se leera en voz alta). Empieza EXACTO con 'Deportes Kultura.' "
+        "(es para texto-a-voz, se leera en voz alta). Empieza DIRECTO con lo mas importante, SIN saludo ni presentacion (la cortina de entrada ya dijo 'Los deportes, en Kultura Radio'). "
         "y cierra con algo breve como 'Asi se juega en Kultura Radio.'. "
         "Prioriza lo que le importa al fanatico dominicano y latino: peloteros dominicanos en "
         "las Grandes Ligas y el Mundial de futbol. Menciona 2 o 3 resultados o notas relevantes "
         "con TUS PALABRAS (no copies textual). "
         "Solo palabras pronunciables: nada de simbolos, URLs, siglas raras ni numeros con signos "
         "(escribe las cifras en palabras). "
-        "Si mencionas palabras o nombres en INGLES (equipos, lugares de EE.UU., siglas como NBA, MLB), "
-        "escribelos FONETICAMENTE para una voz en espanol para que suenen como en ingles "
-        "(ej. Raleigh='Rali', NBA='ene-bi-ei', break='breik'). "
+        "Los equipos, lugares y siglas en INGLES (NBA, MLB, Carolina Hurricanes) escribelos tal "
+        "como son en ingles: la voz es bilingue y los pronuncia bien. "
         "Tono calido, vibrante y deportivo.\n\n" + ctx)
     script = claude(prompt).strip().strip('"')
-    script = spanishify(script)
+    # Voz verse (OpenAI) es bilingue: dice el ingles bien, NO foneticear.
     if len(script) > 490:
         cut = script[:490]
         script = cut[:cut.rfind(".") + 1] or cut
@@ -135,7 +148,8 @@ def main():
     print(script)
     if dry:
         return
-    data = json.dumps({"text": script, "kind": "dj-speak", "mode": "raw"}).encode("utf-8")
+    poner_cortina("deportes")
+    data = json.dumps({"text": script, "kind": "capsule-verse", "mode": "raw"}).encode("utf-8")
     req = urllib.request.Request(BASE + "/dj/say", data=data,
         headers={"Content-Type": "application/json", "Authorization": AUTH})
     print("aireado:", json.load(urllib.request.urlopen(req, timeout=30)).get("ok"))

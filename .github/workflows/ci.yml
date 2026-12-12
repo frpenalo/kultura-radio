@@ -15,7 +15,7 @@ jobs:
           python-version: "3.12"
 
       - name: Todo el Python compila
-        run: python -m compileall -q capsules rotation servicios herramientas tests
+        run: python -m compileall -q capsules rotation servicios herramientas pauta tests
 
       - name: Todos los JSON son validos
         run: |
@@ -28,9 +28,15 @@ jobs:
       - name: Firma de Twilio (vector de la libreria oficial)
         run: python tests/test_firma_twilio.py
 
+      - name: Avisos de anunciantes por correo (con un SMTP falso)
+        run: python tests/test_correo.py servicios
+
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
+
+      - name: Medicion de la web (campanas, Google y Meta)
+        run: node tests/medir.mjs
 
       - name: Simulacion del reproductor (14 escenarios)
         run: node app/tests/simulacion/simular.mjs app/src

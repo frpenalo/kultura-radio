@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Amigos de Kultura · Kultura Radio</title>
+<meta name="description" content="Hazte Amigo de Kultura: apoya la radio que une a la comunidad latina de Carolina del Norte con un aporte único o mensual.">
+<meta property="og:title" content="Amigos de Kultura · Apoya la radio que nos une">
+<meta property="og:description" content="Música, cultura e información para la comunidad latina de Carolina del Norte. Aporta lo que te nazca.">
+<meta property="og:image" content="https://kulturaradio.com/img/amigos-og.jpg">
+<meta property="og:url" content="https://kulturaradio.com/amigos">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#071725">
+<link rel="icon" href="/icons/favicon.png">
+<link rel="apple-touch-icon" href="/icons/icon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700;9..144,900&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#071725; --surface:#0D2033; --surface2:#143049;
+    --cream:#F4F7FB; --muted:rgba(244,247,251,.62); --faint:rgba(244,247,251,.10);
+    --rojo:#FF1744; --fuego:#FF6B00; --oro:#FFB800;
+    --grad:linear-gradient(100deg,#FF1744,#FF6B00 55%,#FFB800);
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  [hidden]{display:none!important}
+  html{scroll-behavior:smooth}
+  body{background:var(--bg);color:var(--cream);font-family:"Outfit",system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+  ::selection{background:var(--fuego);color:#071725}
+  .wrap{max-width:980px;margin:0 auto;padding:0 16px}
+  a{color:inherit}
+
+  .top{position:sticky;top:0;z-index:50;background:rgba(7,23,37,.85);backdrop-filter:blur(14px);border-bottom:1px solid var(--faint)}
+  .top .wrap{display:flex;align-items:center;justify-content:space-between;height:60px}
+  .top img{height:24px;display:block}
+  .cta{display:inline-block;background:var(--grad);color:#1A0608;font-weight:700;text-decoration:none;border:0;cursor:pointer;
+    padding:10px 20px;border-radius:999px;font-size:14px;font-family:inherit;transition:transform .18s,box-shadow .18s}
+  .cta:hover{transform:translateY(-2px);box-shadow:0 10px 28px rgba(255,107,0,.35)}
+
+  .gracias{margin-top:20px;background:rgba(255,184,0,.10);border:1px solid rgba(255,184,0,.45);border-radius:18px;padding:18px 20px;font-size:16px;line-height:1.55}
+  .gracias b{font-family:"Fraunces",serif;font-size:21px;display:block;margin-bottom:4px}
+  .hero{position:relative;padding:40px 0 10px}
+  .hero::before{content:"";position:absolute;inset:-10% -10% auto;height:110%;pointer-events:none;z-index:-1;
+    background:radial-gradient(42% 50% at 80% 10%,rgba(255,23,68,.16),transparent 70%),
+               radial-gradient(40% 46% at 10% 60%,rgba(255,184,0,.09),transparent 70%)}
+  .banner{width:100%;border-radius:22px;display:block;border:1px solid var(--faint);box-shadow:0 30px 70px rgba(0,0,0,.45)}
+  h1{font-family:"Fraunces",serif;font-weight:900;font-size:clamp(32px,6vw,56px);line-height:1.05;letter-spacing:-.01em;margin-top:34px;max-width:18ch}
+  h1 .fire{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .sub{margin-top:16px;font-size:clamp(16px,2vw,19px);color:var(--muted);max-width:56ch;line-height:1.6}
+
+  section{padding:46px 0 0}
+  h2{font-family:"Fraunces",serif;font-weight:700;font-size:clamp(26px,4vw,36px);line-height:1.15}
+  .kick{font-size:12px;letter-spacing:.24em;color:var(--oro);text-transform:uppercase;font-weight:600;margin-bottom:10px}
+
+  .aporte{background:var(--surface);border:1px solid var(--faint);border-radius:22px;padding:22px;margin-top:18px}
+  .modo{display:inline-flex;background:var(--surface2);border-radius:999px;padding:4px;margin-bottom:18px}
+  .modo button{border:0;background:transparent;color:var(--muted);font:600 14px "Outfit",sans-serif;padding:9px 18px;border-radius:999px;cursor:pointer}
+  .modo button.on{background:var(--cream);color:#071725}
+  .montos{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  .monto{background:var(--surface2);border:2px solid transparent;border-radius:16px;padding:18px 10px;text-align:center;cursor:pointer;color:var(--cream);font-family:inherit;transition:border-color .15s,transform .15s}
+  .monto:hover{transform:translateY(-2px)}
+  .monto.on{border-color:var(--oro);background:rgba(255,184,0,.08)}
+  .monto b{display:block;font-family:"Fraunces",serif;font-size:34px;font-weight:900}
+  .monto span{display:block;color:var(--muted);font-size:14px;margin-top:4px}
+  .otro{display:block;margin-top:12px;text-align:center;color:var(--muted);font-size:14px}
+  .otro a{color:var(--oro)}
+  .pagar{display:block;width:100%;margin-top:18px;padding:16px;font-size:17px;text-align:center}
+  .nota{margin-top:12px;font-size:13px;color:var(--muted);text-align:center;line-height:1.5}
+
+  .tres{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:20px}
+  .tres div{background:var(--surface);border:1px solid var(--faint);border-radius:18px;padding:20px}
+  .tres i{font-style:normal;font-size:26px}
+  .tres h3{font-size:17px;margin:10px 0 6px}
+  .tres p{color:var(--muted);font-size:14.5px;line-height:1.55}
+
+  .mural{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
+  .mural span{background:var(--surface);border:1px solid var(--faint);border-radius:999px;padding:9px 16px;font-size:15px}
+  .mural span.mes{border-color:rgba(255,184,0,.55)}
+  .mural span.mes::after{content:" ♥";color:var(--rojo)}
+  .vacio{color:var(--muted);margin-top:16px}
+
+  details{background:var(--surface);border:1px solid var(--faint);border-radius:16px;padding:16px 18px;margin-top:10px}
+  summary{cursor:pointer;font-weight:600;font-size:16px;list-style:none}
+  summary::-webkit-details-marker{display:none}
+  summary::after{content:"+";float:right;color:var(--oro)}
+  details[open] summary::after{content:"–"}
+  details p{color:var(--muted);margin-top:10px;line-height:1.6;font-size:15px}
+
+
+  @media (max-width:640px){
+    .montos{gap:8px}
+    .monto b{font-size:28px}
+    .tres{grid-template-columns:1fr}
+    .aporte{padding:18px}
+  }
+  .kfoot{margin-top:48px;padding:28px 16px 40px;border-top:1px solid rgba(244,247,251,.1);color:rgba(244,247,251,.6);font-size:14px;line-height:1.6;text-align:center}
+  .kfoot img{height:22px;width:auto;display:block;margin:0 auto 10px}
+  .kfoot span{display:block}
+  .kfoot .kf2{font-size:12.5px;opacity:.75;margin-top:2px}
+  .kfoot a{color:inherit;text-decoration:underline}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <a href="/"><img src="/icons/wordmark-radio.png" alt="Kultura Radio"></a>
+    <a class="cta" href="#aportar">Aportar</a>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="gracias" id="gracias" hidden>
+    <b>¡Gracias por ser Amigo de Kultura! 🎉</b>
+    Tu aporte ya está ayudando a que la radio siga sonando. Si dejaste tu nombre, pronto lo vas a escuchar al aire y lo verás en el mural.
+  </div>
+  <div class="hero">
+    <img class="banner" src="/img/amigos.webp" alt="Amigos de Kultura · Apoya la radio que nos une">
+    <h1>La radio que nos une, <span class="fire">también crece contigo.</span></h1>
+    <p class="sub">Apoya la música, las historias y las voces de nuestra comunidad latina en Carolina del Norte. Aporta lo que te nazca, una vez o cada mes.</p>
+  </div>
+
+  <section id="aportar">
+    <div class="kick">Hazte Amigo de Kultura</div>
+    <h2>Escoge tu aporte</h2>
+    <div class="aporte">
+      <div class="modo" id="modo" hidden>
+        <button type="button" data-modo="unico" class="on">Una vez</button>
+        <button type="button" data-modo="mensual">Cada mes</button>
+      </div>
+      <div class="montos" id="montos">
+        <button type="button" class="monto" data-monto="3"><b>$3</b><span>Un café</span></button>
+        <button type="button" class="monto on" data-monto="5"><b>$5</b><span>Un abrazo</span></button>
+        <button type="button" class="monto" data-monto="10"><b>$10</b><span>Un impulso</span></button>
+      </div>
+      <p class="otro" id="otro">¿Otra cantidad? <a id="otroLink" href="#">Escribe el monto que quieras</a></p>
+      <a class="cta pagar" id="pagar" href="#">Aportar $5</a>
+      <p class="nota" id="nota">Pago seguro con Stripe. Al pagar, puedes dejar tu nombre para el agradecimiento al aire y el mural. Si lo dejas en blanco, tu aporte es anónimo.</p>
+    </div>
+  </section>
+
+  <section>
+    <div class="kick">Lo que recibes</div>
+    <h2>Gracias que se escuchan</h2>
+    <div class="tres">
+      <div><i>🎙️</i><h3>Gracias al aire</h3><p>Si dejas tu nombre, el DJ de Kultura te da las gracias en la radio. Nunca decimos el monto.</p></div>
+      <div><i>🧱</i><h3>Tu nombre en el mural</h3><p>Aparece en el mural de Amigos de Kultura, aquí abajo, si lo autorizas al pagar.</p></div>
+      <div><i>❤️</i><h3>Una radio que crece</h3><p>Tu aporte paga la música, las licencias y los programas que hacen sonar a nuestra comunidad.</p></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="kick">Mural</div>
+    <h2>Amigos de Kultura</h2>
+    <div class="mural" id="mural"></div>
+    <p class="vacio" id="vacio" hidden>El mural está esperando su primer nombre. ¿Será el tuyo?</p>
+  </section>
+
+  <section>
+    <div class="kick">Preguntas</div>
+    <h2>Lo que debes saber</h2>
+    <details><summary>¿Es una donación deducible de impuestos?</summary><p>No. Kultura Radio es un proyecto comercial de Softmedia, no una organización sin fines de lucro. Tu aporte es voluntario y no es deducible de impuestos.</p></details>
+    <details><summary>¿Recibo algo dentro de la app?</summary><p>No. El aporte no compra canciones, dedicatorias ni funciones de la app: la radio suena igual para todos. Es tu forma de mantenerla viva.</p></details>
+    <details id="faqMensual" hidden><summary>¿Cómo cancelo mi aporte mensual?</summary><p>Cuando quieras y sin preguntas. <a id="portal" href="#" style="color:var(--oro)">Administra o cancela tu aporte aquí</a> con el correo que usaste al pagar.</p></details>
+    <details><summary>¿Se dice al aire cuánto aporté?</summary><p>Nunca. Al aire solo va tu nombre, y solo si lo escribes al pagar. Un filtro revisa que sea apto para una radio familiar.</p></details>
+  </section>
+</main>
+
+<footer class="kfoot">
+  <img src="/icons/wordmark-radio.png" alt="Kultura Radio">
+  <span>La que nos une · Carolina del Norte</span>
+  <span class="kf2">Kultura Radio es un proyecto de Softmedia · <a href="/privacidad">Política de privacidad</a> · <a href="/terminos">Términos</a></span>
+</footer>
+
+<script src="/medir.js"></script>
+<script>
+(function () {
+  var cfg = { unico: "", mensual: {}, portal: "" };
+  var modo = "unico", monto = "5";
+  var $ = function (id) { return document.getElementById(id); };
+  if (/[?&]gracias=1/.test(location.search)) $("gracias").hidden = false;
+
+  function linkUnico(cents) {
+    if (!cfg.unico) return "";
+    return cfg.unico + (cents ? (cfg.unico.indexOf("?") < 0 ? "?" : "&") + "__prefilled_amount=" + cents : "");
+  }
+  function pintar() {
+    document.querySelectorAll("#modo button").forEach(function (b) { b.classList.toggle("on", b.dataset.modo === modo); });
+    document.querySelectorAll(".monto").forEach(function (b) { b.classList.toggle("on", b.dataset.monto === monto); });
+    var url = modo === "mensual" ? (cfg.mensual || {})[monto] : linkUnico(Number(monto) * 100);
+    var p = $("pagar");
+    p.href = url || "#";
+    p.textContent = "Aportar $" + monto + (modo === "mensual" ? " al mes" : "");
+    $("otro").hidden = modo === "mensual" || !cfg.unico;
+  }
+  document.querySelectorAll("#modo button").forEach(function (b) {
+    b.addEventListener("click", function () { modo = b.dataset.modo; pintar(); });
+  });
+  document.querySelectorAll(".monto").forEach(function (b) {
+    b.addEventListener("click", function () { monto = b.dataset.monto; pintar(); });
+  });
+
+  fetch("/amigos.json?t=" + Date.now()).then(function (r) { return r.json(); }).then(function (c) {
+    cfg = c || cfg;
+    var m = cfg.mensual || {};
+    if (m["3"] && m["5"] && m["10"]) $("modo").hidden = false;
+    if (cfg.portal) { $("faqMensual").hidden = false; $("portal").href = cfg.portal; }
+    $("otroLink").href = linkUnico(0) || "#";
+    pintar();
+  }).catch(pintar);
+
+  fetch("/amigos-mural.json?t=" + Date.now()).then(function (r) { return r.json(); }).then(function (lista) {
+    var caja = $("mural");
+    (lista || []).forEach(function (a) {
+      var s = document.createElement("span");
+      s.textContent = a.nombre;
+      if (a.mensual) { s.className = "mes"; s.title = "Amigo mensual"; }
+      caja.appendChild(s);
+    });
+    $("vacio").hidden = (lista || []).length > 0;
+  }).catch(function () { $("vacio").hidden = false; });
+})();
+</script>
+</body>
+</html>

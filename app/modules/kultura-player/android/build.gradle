@@ -1,0 +1,24 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.kulturaradio'
+version = '1.0.0'
+
+android {
+  namespace "expo.modules.kulturaplayer"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+}
+
+dependencies {
+  // La misma version que ya trae expo-audio: Gradle no descarga nada nuevo.
+  def media3 = "1.9.0"
+  implementation "androidx.media3:media3-exoplayer:$media3"
+  implementation "androidx.media3:media3-session:$media3"
+  // Aviso de actualizacion de Google Play dentro de la app.
+  implementation "com.google.android.play:app-update:2.1.0"
+}

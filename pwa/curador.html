@@ -66,6 +66,10 @@
   <div class="barra">
     <button class="chip" id="tabCanciones">Canciones</button>
     <button class="chip" id="tabVoces">🎙 Voces (WhatsApp)</button>
+    <button class="chip" id="tabBloq">🚫 Bloqueadas</button>
+    <button class="chip" id="tabAnun">💼 Anunciantes</button>
+    <button class="chip" id="tabOyentes">👥 Oyentes</button>
+    <button class="chip" id="tabRedes">📣 Redes</button>
   </div>
   <div class="estado" id="estado">Elige un género o busca algo.</div>
   <div id="lista"></div>
@@ -93,9 +97,9 @@
     d.innerHTML='<div><div class="t"></div><div class="a"></div><div class="carp"></div></div>'+
       '<div class="ctl"><select></select>'+
       '<button class="mini">✎</button><button class="mini">▶</button>'+
-      '<button class="mini ok">Guardar</button><button class="mini rojo">🗑</button></div>'+
+      '<button class="mini ok">Guardar</button><button class="mini rojo">🗑</button><button class="mini"></button></div>'+
       '<div class="editor"><input placeholder="Título"><input placeholder="Artista"><input placeholder="Álbum"></div>';
-    d.querySelector(".t").textContent=s.title||"(sin título)";
+    d.querySelector(".t").textContent=(s.bloqueada?"🚫 ":"")+(s.title||"(sin título)");
     d.querySelector(".a").textContent=(s.artist||"¿?")+(s.album?" · "+s.album:"")+(s.year?" · "+s.year:"");
     d.querySelector(".carp").textContent="carpeta: "+carp+" | etiqueta: "+(s.genre||"sin género");
     var sel=d.querySelector("select");
@@ -127,7 +131,59 @@
         .then(function(x){if(x.ok){d.remove();papelera()}})
         .catch(function(){});
     };
+    bots[4].textContent=s.bloqueada?"Liberar":"🚫";
+    bots[4].title=s.bloqueada?"Puede sonar otra vez":"Bloquear: no suena ni se puede pedir";
+    bots[4].onclick=function(){
+      var bloquear=!s.bloqueada;
+      if(bloquear&&!confirm('¿Bloquear "'+(s.title||"?")+'"? No sonará ni se podrá pedir.'))return;
+      bloquearCancion(s.id,bloquear,function(){
+        s.bloqueada=bloquear;
+        d.querySelector(".t").textContent=(bloquear?"🚫 ":"")+(s.title||"(sin título)");
+        bots[4].textContent=bloquear?"Liberar":"🚫";
+      });
+    };
     return d;
+  }
+
+  function bloquearCancion(id,bloquear,listo){
+    fetch("/api/curador/bloquear",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({id:id,bloquear:bloquear})})
+      .then(function(r){return r.json()})
+      .then(function(x){if(x.ok)listo();else alert("No se pudo guardar")})
+      .catch(function(){alert("No se pudo guardar")});
+  }
+
+  function filaBloq(s){
+    var d=document.createElement("div");d.className="fila";
+    d.innerHTML='<div><div class="t"></div><div class="a"></div></div>'+
+      '<div class="ctl"><button class="mini">▶</button><button class="mini ok">Liberar</button></div>';
+    d.querySelector(".t").textContent=s.title||"(sin título)";
+    d.querySelector(".a").textContent=(s.artist||"¿?")+(s.album?" · "+s.album:"")+(s.genre?" · "+s.genre:"");
+    var bots=d.querySelectorAll(".mini");
+    bots[0].onclick=function(){
+      if(d.querySelector("audio")){d.querySelector("audio").remove();return}
+      var au=document.createElement("audio");au.controls=true;au.src="/api/curador/oir?id="+encodeURIComponent(s.id);
+      au.autoplay=true;d.querySelector(".ctl").appendChild(au);
+    };
+    bots[1].onclick=function(){bloquearCancion(s.id,false,function(){d.remove()})};
+    return d;
+  }
+
+  function cargarBloqueadas(){
+    $("estado").textContent="Cargando bloqueadas...";$("lista").innerHTML="";$("masBtn").style.display="none";
+    fetch("/api/curador/bloqueadas").then(function(r){return r.json()}).then(function(d){
+      var grupos=[["explicita","Explícitas: se quedan bloqueadas"],
+                  ["liberable","Probablemente se pueden liberar"],
+                  ["revisar","Sin sugerencia"]];
+      grupos.forEach(function(g){
+        var del=(d.songs||[]).filter(function(s){return s.sugerencia===g[0]});
+        if(!del.length)return;
+        var h=document.createElement("div");h.className="estado";h.textContent=g[1]+" ("+del.length+")";
+        $("lista").appendChild(h);
+        del.forEach(function(s){$("lista").appendChild(filaBloq(s))});
+      });
+      $("estado").textContent=(d.total||0)+" canciones bloqueadas: no suenan en la rotación ni se pueden pedir. Liberar aplica en minutos.";
+    }).catch(function(){$("estado").textContent="Error cargando bloqueadas."});
   }
 
   function cargar(append){
@@ -145,11 +201,262 @@
 
   var modo="canciones";
   $("tabCanciones").classList.add("on");
-  $("tabCanciones").onclick=function(){modo="canciones";
-    $("tabCanciones").classList.add("on");$("tabVoces").classList.remove("on");
+  function marcaTab(id){["tabCanciones","tabVoces","tabBloq","tabAnun","tabOyentes","tabRedes"].forEach(function(x){$(x).classList.toggle("on",x===id)})}
+  $("tabAnun").onclick=function(){modo="anunciantes";marcaTab("tabAnun");cargarAnunciantes();};
+
+  // Todo lo que llega aqui lo escribio el publico: siempre textContent.
+  function caja(titulo,lineas,extra){
+    var d=document.createElement("div");d.className="fila";
+    var izq=document.createElement("div");
+    var t=document.createElement("div");t.className="t";t.textContent=titulo;izq.appendChild(t);
+    lineas.filter(Boolean).forEach(function(l,i){
+      var x=document.createElement("div");x.className=i?"carp":"a";x.textContent=l;izq.appendChild(x);
+    });
+    d.appendChild(izq);
+    var ctl=document.createElement("div");ctl.className="ctl";d.appendChild(ctl);
+    if(extra)extra(d,ctl);
+    return d;
+  }
+  function titulo(txt){var h=document.createElement("div");h.className="estado";h.textContent=txt;$("lista").appendChild(h);}
+  var TONO={alegre:"alegre y fiestero",familiar:"cálido y familiar",elegante:"elegante"};
+  function textoCuna(c){
+    return ["Nombre (cómo se dice): "+c.pronunciacion,"Mensaje: "+c.mensaje,"Dónde: "+c.donde,
+      "Cómo los buscan: "+c.como_buscan,"Tono: "+(TONO[c.tono]||c.tono)+" · Voz: "+c.voz,
+      c.vigencia?"Oferta vale hasta: "+c.vigencia:"",
+      c.eslogan?"Eslogan: "+c.eslogan:"",c.horario?"Horario: "+c.horario:""].filter(Boolean);
+  }
+  function cargarAnunciantes(){
+    $("estado").textContent="Cargando anunciantes...";$("lista").innerHTML="";$("masBtn").style.display="none";
+    fetch("/api/curador/anunciantes").then(function(r){return r.json()}).then(function(d){
+      var cl=d.clientes||[],sp=d.sin_pagar||[],cs=d.cunas_sin_pago||[],co=d.contactos||[];
+      $("estado").textContent=(cl.length===1?"1 cliente pagó":cl.length+" clientes pagaron")+". Copia los datos de la cuña y pídele a Claude que la produzca.";
+      if(cl.length)titulo("Pagaron ("+cl.length+")");
+      cl.forEach(function(p){
+        var lineas=["Pagó $"+p.monto+" · "+p.ts+(p.contacto?" · WhatsApp "+p.contacto:"")+(p.telefono?" · tel "+p.telefono:""),
+          (p.rubro_txt?"Rubro: "+p.rubro_txt:"")+(p.email?" · "+p.email:"")];
+        lineas=lineas.concat(p.cuna?textoCuna(p.cuna):["⏳ Todavía no llena los datos de su cuña"]);
+        $("lista").appendChild(caja("✅ "+(p.negocio||p.nombre||"(sin nombre)")+" · "+p.plan_txt,lineas,function(fila,ctl){
+          if(!p.cuna)return;
+          var b=document.createElement("button");b.className="mini ok";b.textContent="Copiar";
+          b.onclick=function(){
+            var txt=["Cuña para "+(p.negocio||p.nombre)+" ("+p.plan_txt+")"].concat(textoCuna(p.cuna)).join("\n");
+            navigator.clipboard.writeText(txt).then(function(){b.textContent="✓";setTimeout(function(){b.textContent="Copiar"},1500)});
+          };
+          ctl.appendChild(b);
+        }));
+      });
+      if(sp.length)titulo("Llegaron al pago y no pagaron ("+sp.length+")");
+      sp.forEach(function(x){
+        $("lista").appendChild(caja("⏸ "+x.negocio+" · "+(x.plan_txt||x.plan),
+          ["WhatsApp "+x.contacto+" · "+x.ts,x.rubro_txt?"Rubro: "+x.rubro_txt:""]));
+      });
+      if(cs.length)titulo("Datos de cuña sin pago confirmado ("+cs.length+")");
+      cs.forEach(function(c){$("lista").appendChild(caja("❔ "+c.pronunciacion,[c.ts].concat(textoCuna(c))));});
+      if(co.length)titulo("Pidieron que los llamen ("+co.length+")");
+      co.forEach(function(x){
+        $("lista").appendChild(caja("📞 "+x.negocio,[x.contacto+" · "+x.ts,x.interes?"Le interesa: "+x.interes:""]));
+      });
+      if(!cl.length&&!sp.length&&!cs.length&&!co.length)titulo("Todavía no hay anunciantes.");
+    }).catch(function(){$("estado").textContent="Error cargando anunciantes."});
+  }
+  $("tabOyentes").onclick=function(){modo="oyentes";marcaTab("tabOyentes");cargarOyentes();};
+  function hora12(h){return (h%12||12)+(h<12?" am":" pm")}
+  function cargarOyentes(){
+    $("estado").textContent="Cargando oyentes...";$("lista").innerHTML="";$("masBtn").style.display="none";
+    fetch("/api/curador/oyentes").then(function(r){return r.json()}).then(function(d){
+      var h=d.hoy,pl=h.plataformas||{};
+      $("estado").textContent="Personas reales por la web y la app (no incluye a quien escucha desde Live365, TuneIn o bocinas).";
+      titulo("Ahora mismo");
+      $("lista").appendChild(caja("🎧 "+d.ahora+(d.ahora===1?" persona escuchando":" personas escuchando"),[]));
+      titulo("Hoy");
+      $("lista").appendChild(caja("👥 "+h.personas+(h.personas===1?" persona distinta":" personas distintas"),[
+        "Máximo a la vez: "+h.pico+(h.pico_hora?" (a las "+h.pico_hora+")":""),
+        "Minutos escuchados: "+h.minutos,
+        "Web "+(pl.web||0)+" · Android "+(pl.android||0)+" · iPhone "+(pl.ios||0),
+        d.equipo_hoy?"Del equipo (no cuentan): "+d.equipo_hoy:""]));
+      var horas=[];d.minutos_hora_hoy.forEach(function(m,i){if(m>0)horas.push(hora12(i)+": "+m+" min")});
+      if(horas.length)$("lista").appendChild(caja("🕐 Minutos por hora",horas));
+      titulo("Personas distintas");
+      $("lista").appendChild(caja("Últimos 7 días: "+d.semana+" · últimos 30 días: "+d.mes,[]));
+      cargarCampanas();
+      titulo("Día por día");
+      d.dias.filter(function(x){return x.personas>0}).forEach(function(x){
+        $("lista").appendChild(caja(x.fecha+" · "+x.personas+(x.personas===1?" persona":" personas"),
+          ["Máximo a la vez: "+x.pico+(x.pico_hora?" ("+x.pico_hora+")":"")+" · "+x.minutos+" min"]));
+      });
+    }).catch(function(){$("estado").textContent="Error cargando oyentes."});
+  }
+  // Campañas: de dónde llegaron los oyentes (enlaces con ?c=...), últimos 30 días.
+  function cargarCampanas(){
+    fetch("/api/curador/campanas").then(function(r){return r.json()}).then(function(d){
+      if(modo!=="oyentes")return;
+      var cs=d.campanas||[];
+      titulo("Campañas (últimos 30 días)");
+      if(!cs.length){$("lista").appendChild(caja("Todavía no hay visitas con código de campaña",["Usa enlaces como kulturaradio.com/?c=fb-ads-1"]));return;}
+      cs.forEach(function(x){
+        $("lista").appendChild(caja(x.codigo+" · "+x.oyentes+(x.oyentes===1?" oyente":" oyentes")+" · "+x.recurrentes+" volvieron",
+          ["Visitas: "+x.visita+" · App Store: "+x.ios+" · Google Play: "+x.android,
+           "Volvieron = escucharon 3 días o más en los últimos 7"]));
+      });
+    }).catch(function(){});
+  }
+  // ---- Redes: piezas que escribe el agente; nada sale sin aprobar (salvo lo marcado como automático).
+  $("tabRedes").onclick=function(){modo="redes";marcaTab("tabRedes");cargarRedes();};
+  var REDES_ESTADO={borrador:"📝 Por aprobar",aprobada:"✅ Aprobada",publicada:"📣 Publicada",
+    rechazada:"⛔ Rechazada",fallida:"⚠️ Falló",vencida:"⌛ Se pasó la hora"};
+  var REDES_ENVIO={enviando:"enviando",enviada:"en camino",publicada:"publicada",fallida:"falló",incierta:"no se sabe si salió"};
+  var REDES_DIAS=["dom","lun","mar","mié","jue","vie","sáb"];
+  function redesPost(obj){
+    return fetch("/api/curador/redes",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify(obj)}).then(function(r){return r.json()});
+  }
+  function redesBoton(txt,cls,fn){
+    var b=document.createElement("button");b.className="mini"+(cls?" "+cls:"");b.textContent=txt;b.onclick=fn;return b;
+  }
+  function redesFecha(p){
+    var f=new Date(p.fecha+"T12:00:00"),h=p.hora.split(":"),hh=parseInt(h[0],10);
+    return REDES_DIAS[f.getDay()]+" "+f.getDate()+"/"+(f.getMonth()+1)+" · "+(hh%12||12)+":"+h[1]+(hh<12?" am":" pm");
+  }
+  function filaPieza(p,d){
+    var f=document.createElement("div");f.className="fila";f.style.gridTemplateColumns="110px 1fr";f.style.alignItems="start";
+    var a=document.createElement("a");a.href=d.img+p.imagen;a.target="_blank";a.rel="noopener";
+    var im=document.createElement("img");im.src=d.img+p.imagen;im.alt="";im.loading="lazy";
+    im.style.cssText="width:110px;border-radius:8px;display:block";a.appendChild(im);f.appendChild(a);
+    var c=document.createElement("div");f.appendChild(c);
+    function linea(cls,txt,color){var x=document.createElement("div");x.className=cls;x.textContent=txt;
+      if(color)x.style.color=color;c.appendChild(x);return x;}
+    linea("t",redesFecha(p)+" · "+(d.categorias[p.categoria]?p.categoria:p.categoria));
+    var envios=Object.keys(p.envios||{}).map(function(r){var e=p.envios[r];
+      return r+": "+(REDES_ENVIO[e.estado]||e.estado)+(e.error?" ("+e.error+")":"")}).join(" · ");
+    linea("a",(REDES_ESTADO[p.estado]||p.estado)+(p.aprobada_por==="auto"?" (sola)":"")+
+      (p.tipo==="hoy"?" · pieza del día":"")+(envios?" · "+envios:"")+(p.motivo?" · "+p.motivo:""));
+    var tx=linea("a",p.texto);tx.style.cssText="white-space:pre-wrap;color:var(--tinta);font-size:14px;margin-top:8px";
+    if((p.etiquetas||[]).length)linea("carp","Instagram: "+p.etiquetas.map(function(e){return "#"+e}).join(" "));
+    (p.avisos||[]).forEach(function(av){linea("carp","⚠️ "+av,"#ffb37a")});
+    var ctl=document.createElement("div");ctl.className="ctl";ctl.style.cssText="justify-content:flex-start;margin-top:10px";c.appendChild(ctl);
+    var libre=!Object.keys(p.envios||{}).length;
+    function hecho(x){if(x&&x.ok)cargarRedes();else alert("No se pudo: "+((x&&x.error)||"error"))}
+    if(p.estado==="borrador")ctl.appendChild(redesBoton("Aprobar","ok",function(){redesPost({accion:"aprobar",id:p.id}).then(hecho)}));
+    if(libre&&(p.estado==="borrador"||p.estado==="aprobada")){
+      var ed=document.createElement("div");ed.style.cssText="display:none;margin-top:10px";c.appendChild(ed);
+      function campo(tipo,val,ph){var i=document.createElement(tipo==="area"?"textarea":"input");
+        if(tipo!=="area")i.type=tipo;i.value=val||"";i.placeholder=ph||"";
+        i.style.cssText="width:100%;margin-bottom:6px;padding:8px 9px;border-radius:8px;border:1px solid var(--linea);background:var(--navy);color:var(--tinta);font:13.5px Outfit";
+        if(tipo==="area")i.rows=6;ed.appendChild(i);return i;}
+      var iT=campo("text",p.titulo,"Título de la imagen"),iS=campo("text",p.subtitulo,"Subtítulo de la imagen"),
+          iX=campo("area",p.texto,"Texto"),iF=campo("date",p.fecha),iH=campo("time",p.hora);
+      ed.appendChild(redesBoton("Guardar cambios","ok",function(){
+        redesPost({accion:"editar",id:p.id,titulo:iT.value,subtitulo:iS.value,texto:iX.value,fecha:iF.value,hora:iH.value}).then(hecho)}));
+      ctl.appendChild(redesBoton("Editar","",function(){ed.style.display=ed.style.display==="none"?"block":"none"}));
+      ctl.appendChild(redesBoton("Otra versión","",function(){
+        var nota=prompt("¿Qué le cambio? (puedes dejarlo vacío)");if(nota===null)return;
+        $("estado").textContent="Escribiendo otra versión, tarda cerca de un minuto...";
+        redesPost({accion:"regenerar",id:p.id,nota:nota}).then(hecho).catch(function(){alert("No se pudo")})}));
+      ctl.appendChild(redesBoton("Rechazar","rojo",function(){
+        var motivo=prompt("¿Por qué no sirve? (puedes dejarlo vacío)");if(motivo===null)return;
+        var regla=!!motivo&&confirm("¿Guardo esto como regla para todas las piezas que vengan?\n\n\""+motivo+"\"");
+        redesPost({accion:"rechazar",id:p.id,motivo:motivo,regla:regla}).then(hecho)}));
+    }
+    if(p.estado==="fallida")ctl.appendChild(redesBoton("Volver a intentar ahora","ok",function(){
+      if(!confirm("Si no se sabe si salió, revisa primero la página para no publicarla dos veces. ¿Mandarla de nuevo?"))return;
+      redesPost({accion:"reintentar",id:p.id}).then(hecho)}));
+    return f;
+  }
+  // Videos: el agente saca la estructura de videos que funcionaron y escribe guiones propios sobre ella.
+  var REDES_FACIL={alta:"🟢 fácil de producir",media:"🟡 producción media",baja:"🔴 difícil de producir"};
+  function redesVideos(d){
+    var v=d.videos||{},fo=v.formulas||[],gu=(v.guiones||[]).slice().reverse();
+    function lanzar(obj){redesPost(obj).then(function(x){
+      if(!(x&&x.ok)){alert("No se pudo: "+((x&&x.error)||"error"));return}
+      $("estado").textContent="Trabajando, tarda uno o dos minutos. Esta pantalla se actualiza sola.";
+      [45000,90000,150000].forEach(function(t){setTimeout(function(){if(modo==="redes")cargarRedes()},t)})})}
+    function borrar(lista,id){if(confirm("¿Borrarlo?"))redesPost({accion:"video_borrar",lista:lista,id:id}).then(cargarRedes)}
+    function pre(fila){[].forEach.call(fila.querySelectorAll(".a,.carp"),function(x){x.style.whiteSpace="pre-wrap"})}
+    titulo("Videos · fórmulas y guiones");
+    if(v.aviso)$("lista").appendChild(caja("⚠️ "+v.aviso.msg,[v.aviso.ts]));
+    $("lista").appendChild(caja("El agente busca los videos solo",
+      ["Cada lunes a las 8 am busca videos cortos muy vistos de cualquier tema, saca su estructura y te deja "+
+       "guiones de Kultura ya escritos aquí abajo. No tienes que buscar nada."],
+      function(fila,ctl){
+        ctl.appendChild(redesBoton("Buscar ahora","ok",function(){
+          lanzar({accion:"video_buscar"});
+          $("estado").textContent="Buscando y leyendo videos, tarda unos 5 minutos. Vuelve a abrir esta pestaña después.";
+          setTimeout(function(){if(modo==="redes")cargarRedes()},330000)}));
+        ctl.appendChild(redesBoton("Tengo un enlace","",function(){
+          var u=prompt("Enlace del video (TikTok o YouTube)");if(u)lanzar({accion:"video_analizar",url:u.trim()})}));
+      }));
+    if(gu.length)titulo("Guiones listos para producir ("+gu.length+")");
+    gu.forEach(function(g){
+      var lineas=["Molde: "+g.formula_nombre+(g.duracion?" · "+g.duracion+" segundos":"")+" · "+g.creado];
+      (g.escenas||[]).forEach(function(e){
+        lineas.push("["+e.segundos+"] Se ve: "+e.imagen+"\nTexto en pantalla: "+e.texto+(e.voz?"\nVoz: "+e.voz:""))});
+      lineas.push("Descripción: "+g.descripcion+((g.etiquetas||[]).length?"\n"+g.etiquetas.map(function(e){return "#"+e}).join(" "):""));
+      $("lista").appendChild(caja("🎬 "+g.titulo,lineas,function(fila,ctl){pre(fila);
+        ctl.appendChild(redesBoton("Borrar","rojo",function(){borrar("guiones",g.id)}))}))});
+    if(fo.length)titulo("Fórmulas guardadas ("+fo.length+")");
+    fo.slice().reverse().forEach(function(f){
+      var lineas=[(REDES_FACIL[f.facilidad]||"")+(f.origen?" · de: "+f.origen:""),"Gancho: "+f.gancho,
+        (f.pasos||[]).map(function(p,i){return (i+1)+". "+p}).join("\n"),"Por qué retiene: "+f.por_que,"Cómo hacerlo: "+f.como];
+      $("lista").appendChild(caja(f.nombre,lineas,function(fila,ctl){pre(fila);
+        ctl.appendChild(redesBoton("Otro guion con esta","ok",function(){
+          var tema=prompt("¿Sobre qué tema? (déjalo vacío para que el agente lo elija)");if(tema===null)return;
+          lanzar({accion:"video_guion",id:f.id,tema:tema})}));
+        if(f.url){var a=document.createElement("a");a.href=f.url;a.target="_blank";a.rel="noopener";a.className="mini";
+          a.textContent="Ver original";ctl.appendChild(a)}
+        ctl.appendChild(redesBoton("Borrar","rojo",function(){borrar("formulas",f.id)}))}))});
+  }
+  function cargarRedes(){
+    $("estado").textContent="Cargando redes...";$("lista").innerHTML="";$("masBtn").style.display="none";
+    fetch("/api/curador/redes").then(function(r){return r.json()}).then(function(d){
+      if(modo!=="redes")return;
+      $("lista").innerHTML="";
+      var ps=d.piezas||[],cfg=d.config;
+      function de(e){return ps.filter(function(p){return p.estado===e})}
+      var borr=de("borrador"),apro=de("aprobada"),fall=de("fallida"),publ=de("publicada").reverse();
+      $("estado").textContent=borr.length+" por aprobar · "+apro.length+" aprobadas esperando su hora · Claude este mes: $"+
+        d.gasto_mes.toFixed(2)+" de $"+cfg.tope_usd_mes;
+      if(!cfg.activo)$("lista").appendChild(caja("⏸ Todo está en pausa",["No se genera ni se publica nada hasta que lo reanudes."]));
+      if(!d.blotato)$("lista").appendChild(caja("🔌 Falta la llave de Blotato",["Puedes aprobar piezas, pero nada se publica hasta ponerla en el servidor."]));
+      $("lista").appendChild(caja("Acciones",[],function(fila,ctl){
+        if(borr.length)ctl.appendChild(redesBoton("Aprobar las "+borr.length,"ok",function(){
+          if(confirm("¿Aprobar las "+borr.length+" piezas por aprobar?"))redesPost({accion:"aprobar",todas:true}).then(cargarRedes)}));
+        function generar(cual,txt){ctl.appendChild(redesBoton(txt,"",function(){
+          redesPost({accion:"generar",cual:cual}).then(function(){
+            $("estado").textContent="Escribiendo, tarda uno o dos minutos. Esta pantalla se actualiza sola.";
+            setTimeout(function(){if(modo==="redes")cargarRedes()},60000);
+            setTimeout(function(){if(modo==="redes")cargarRedes()},120000)})}))}
+        generar("semana","Escribir los próximos 7 días");generar("hoy","Escribir la de hoy");
+        ctl.appendChild(redesBoton(cfg.activo?"Pausar todo":"Reanudar",cfg.activo?"rojo":"ok",function(){
+          redesPost({accion:"config",activo:!cfg.activo}).then(cargarRedes)}));
+      }));
+      function grupo(nombre,lista){if(!lista.length)return;titulo(nombre+" ("+lista.length+")");
+        lista.forEach(function(p){$("lista").appendChild(filaPieza(p,d))})}
+      grupo("Con problemas",fall);grupo("Por aprobar",borr);grupo("Aprobadas, salen a su hora",apro);grupo("Publicadas",publ);
+      if(!ps.length)titulo("Todavía no hay piezas. Usa \"Escribir los próximos 7 días\".");
+      redesVideos(d);
+      titulo("Salen solas, sin pasar por ti");
+      $("lista").appendChild(caja("Toca una categoría para que se publique sin tu aprobación",
+        ["Solo sale sola si el control de calidad no le encontró nada. Hoy: "+
+          (Object.keys(cfg.auto).filter(function(k){return cfg.auto[k]}).join(", ")||"ninguna")],function(fila,ctl){
+        Object.keys(d.categorias).forEach(function(k){
+          var b=redesBoton(k,cfg.auto[k]?"ok":"",function(){
+            var nuevo=!cfg.auto[k];
+            if(nuevo&&!confirm("Las piezas de \""+k+"\" se publicarán sin que las veas. ¿Seguro?"))return;
+            var a={};a[k]=nuevo;redesPost({accion:"config",auto:a}).then(cargarRedes)});
+          b.title=d.categorias[k];ctl.appendChild(b)});
+      }));
+      titulo("Lo que el agente aprendió de tus correcciones ("+(d.reglas||[]).length+")");
+      (d.reglas||[]).forEach(function(r){
+        $("lista").appendChild(caja(r.texto,[r.ts],function(fila,ctl){
+          ctl.appendChild(redesBoton("Olvidar","rojo",function(){
+            redesPost({accion:"borrar_regla",texto:r.texto,ts:r.ts}).then(cargarRedes)}))}))});
+    }).catch(function(){$("estado").textContent="Error cargando redes."});
+  }
+  $("tabBloq").onclick=function(){modo="bloqueadas";marcaTab("tabBloq");cargarBloqueadas();};
+  $("tabCanciones").onclick=function(){modo="canciones";marcaTab("tabCanciones");
     $("lista").innerHTML="";$("estado").textContent="Elige un género o busca algo.";};
   $("tabVoces").onclick=function(){modo="voces";
-    $("tabVoces").classList.add("on");$("tabCanciones").classList.remove("on");
+    marcaTab("tabVoces");
     cargarVoces();};
   function filaVoz(v){
     var d=document.createElement("div");d.className="fila";

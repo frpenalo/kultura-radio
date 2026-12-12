@@ -157,6 +157,17 @@ async function resolveGenre(name) {
 // `ctx` from getFullContext() is fetched once here and threaded through every
 // path, instead of the four separate fetches the inline handler used to do.
 // ---------------------------------------------------------------------------
+// KR_BLOCKLIST: la lista familiar (kultura_clean_filter.py) tambien aplica a los
+// pedidos, no solo a la rotacion.
+function krBloqueada(id) {
+  try {
+    const d = JSON.parse(readFileSync('/var/sub-wave/blocklist.json', 'utf-8'));
+    return new Set(d.ids || []).has(id);
+  } catch {
+    return false;
+  }
+}
+
 async function resolveRequest(entry) {
   const { requester, text } = entry;
   const resolved = ({ ack, track, queuePosition }) => {
@@ -169,6 +180,11 @@ async function resolveRequest(entry) {
     entry.status = 'failed';
     entry.message = message;
   };
+
+  if (!(await dj.pedidoApto(requester, text))) {
+    queue.log('request', `pedido rechazado por el filtro (id ${entry.id.slice(0, 8)})`);
+    return failed('No pudimos poner ese pedido. Escribe solo la canción y el artista.');
+  }
 
   let ctx;
   try {
@@ -213,6 +229,10 @@ async function resolveRequest(entry) {
     });
     if (!pick) {
       return failed(`Couldn't find more from ${refArtist} in the crates.`);
+    }
+    if (krBloqueada(pick.id)) {
+      queue.log('request', `pedido bloqueado por la lista familiar: ${pick.title}`);
+      return failed(`Esa canción no la ponemos en Kultura, ${requester}. Prueba con otra 🙏`);
     }
     const introScript = await dj.generateIntro({
       track: pick,
@@ -518,6 +538,10 @@ async function resolveRequest(entry) {
     return failed(`No encontr\u00e9 nada con eso, ${requester} \ud83d\ude4f Prueba con artista y canci\u00f3n.`);
   }
   queue.log('request', `resolved via ${pickSource}: ${pick.title} — ${pick.artist}`);
+  if (krBloqueada(pick.id)) {
+    queue.log('request', `pedido bloqueado por la lista familiar: ${pick.title}`);
+    return failed(`Esa canción no la ponemos en Kultura, ${requester}. Prueba con otra 🙏`);
+  }
 
   // KR_PARQUEO: si la cancion es de OTRO genero y su bloque llega pronto, se
   // parquea en vez de cortar el set actual.
@@ -606,7 +630,7 @@ router.post('/request', async (req, res) => {
   if (!text) {
     return res.status(400).json({ error: 'Empty request' });
   }
-  const requester = (rawName.trim().slice(0, REQUEST_NAME_MAX)) || 'anon';
+  const requester = (rawName.replace(/[\x00-\x1f\x7f]+/g, ' ').trim().slice(0, REQUEST_NAME_MAX)) || 'anon';
 
   const gate = checkRateLimit(clientIp(req));
   if (!gate.ok) {

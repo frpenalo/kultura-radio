@@ -161,6 +161,29 @@ music = fallback(
 # ---------------------------------------------------------------------------
 music = normalize(target=-15., lufs=true, up=2., down=2., music)
 
+# ADBREAK_BASE inicio
+# Live365 (paquete With Ads): 4 min por hora de sus anuncios. Sus archivos ADBREAK van tal cual (audio y
+# datos sin tocar, sin fundidos); Live365 los detecta por el titulo y los cambia por anuncios en su senal.
+# adbreak.py (cron) decide cuando; aqui se abren paso, el titulo sale en el segundo exacto y se anota.
+adbreak_hasta = ref(0.)
+adbreak_ultimo = ref("")
+def es_adbreak(m) =
+  string.contains(prefix="ADBREAK", m["title"])
+end
+def adbreak_al_aire() =
+  time() < adbreak_hasta()
+end
+# ADBREAK_BASE fin
+
+# CUNA_BASE inicio
+# Las voces del DJ esperan a que termine una cuña de anunciante (1-dic: el DJ habló encima de Ross Hands
+# cuando lo soltaron al acabar un corte de Live365 y empezar la cuña).
+cuna_hasta = ref(0.)
+def cuna_al_aire() =
+  time() < cuna_hasta()
+end
+# CUNA_BASE fin
+
 # ---------------------------------------------------------------------------
 # CROSSFADE TRANSITION — equal-amplitude blend across the full cross window
 # ---------------------------------------------------------------------------
@@ -200,12 +223,19 @@ music = normalize(target=-15., lufs=true, up=2., down=2., music)
 # the same metadata to size its buffer, so reading it here for the fades keeps
 # fade == buffer — the invariant that avoids the +6 dB doubling described above.
 # Absent / unparseable → crossfade_duration(), i.e. the global startup default.
+# DJ_TRANSITION inicio
 def dj_transition(a, b) =
-  d = float_of_string(default=crossfade_duration(), b.metadata["liq_cross_duration"])
-  a_source = fade.out(duration=d, initial_metadata=a.metadata, a.source)
-  b_source = fade.in(duration=d, initial_metadata=b.metadata, b.source)
-  add(normalize=false, [a_source, b_source])
+  if es_adbreak(a.metadata) or es_adbreak(b.metadata) then
+    # ADBREAK: ni fundido ni encime, y sus datos justo cuando empieza a sonar.
+    sequence([(a.source:source), (fade.in(duration=0.01, initial_metadata=b.metadata, b.source):source)])
+  else
+    d = float_of_string(default=crossfade_duration(), b.metadata["liq_cross_duration"])
+    a_source = fade.out(duration=d, initial_metadata=a.metadata, a.source)
+    b_source = fade.in(duration=d, initial_metadata=b.metadata, b.source)
+    add(normalize=false, [a_source, b_source])
+  end
 end
+# DJ_TRANSITION fin
 
 # Keep a handle on the PRE-cross music source so the on_metadata hook
 # (attached further down, where on_meta is defined) sees clean per-track
@@ -235,10 +265,121 @@ jingles = playlist(
   "/var/sub-wave/jingles.m3u"
 )
 jingles = normalize(target=-15., lufs=true, up=2., down=2., jingles)
+
+# Kultura (17-nov): voz que llega con un jingle sonando espera a que termine (ver poll_voice).
+jingle_desde = ref(0.)
+jingles.on_track(fun (_) -> jingle_desde := time())
+music_meta.on_metadata(fun (_) -> jingle_desde := 0.)
+def jingle_al_aire() =
+  time() - jingle_desde() < 30.
+end
+voces_pendientes = ref([])
+def empujar_voz(cola, ruta) =
+  if cola == "intro" then
+    ignore(intro_queue.push(request.create(ruta)))
+  else
+    ignore(voice_queue.push(request.create(ruta)))
+  end
+end
+# Kultura (18-nov): los dos canales de voz nunca suenan a la vez. Lo que espera sale en orden; una
+# presentacion que lleva 45 s esperando ya no corresponde a la cancion y se bota; una voz nunca se bota.
+def otro_canal_ocupado(cola) =
+  if cola == "intro" then source.is_ready(voice_queue) else source.is_ready(intro_queue) end
+end
+def encolar_voz(cola, ruta) =
+  if jingle_al_aire() or adbreak_al_aire() or cuna_al_aire() or list.length(voces_pendientes()) > 0 or otro_canal_ocupado(cola) then
+    log("voz en espera: #{ruta}")
+    voces_pendientes := list.append(voces_pendientes(), [(cola, ruta, time())])
+  else
+    empujar_voz(cola, ruta)
+  end
+end
+def rec sin_primeras(n, l) =
+  if n <= 0 then l else sin_primeras(n - 1, list.tl(l)) end
+end
+def soltar_voces() =
+  if not jingle_al_aire() and not adbreak_al_aire() and not cuna_al_aire() and list.length(voces_pendientes()) > 0 then
+    l = voces_pendientes()
+    quedan = ref([])
+    list.iter(fun (v) -> begin
+      let (cola, ruta, desde) = v
+      vencida = time() - desde > 45.
+      if list.length(quedan()) > 0 then
+        quedan := list.append(quedan(), [v])
+      elsif vencida and cola == "intro" then
+        log("presentacion descartada por vieja: #{ruta}")
+      elsif vencida or not otro_canal_ocupado(cola) then
+        empujar_voz(cola, ruta)
+      else
+        quedan := [v]
+      end
+    end, l)
+    # Lo que llego mientras se revisaba la lista se conserva, en orden.
+    voces_pendientes := list.append(quedan(), sin_primeras(list.length(l), voces_pendientes()))
+  end
+end
+thread.run(every=0.5, soltar_voces)
 # Peso dinamico: si hay VOZ al aire o en cola (noticias, capsulas, links),
 # el jingle no entra en ese borde (solapar jingle cantado con noticia suena
 # a choque); su turno lo toma una cancion y la rueda sigue.
 music = rotate(weights=[{if source.is_ready(voice_queue) or source.is_ready(intro_queue) then 0 else 1 end}, {jingle_ratio()}], [jingles, music])
+
+# ---------------------------------------------------------------------------
+# CUNAS — anuncios pagados. Entran ENTRE canciones (track_sensitive=true): la
+# cancion en curso termina, suena la cuna y sigue la musica, con el crossfade
+# normal. cunas.py (cron) decide cuando escribiendo la ruta en cuna.txt; aqui
+# se anota cada emision REAL en cunas/emisiones.log, que es la prueba para el
+# anunciante. Va despues de music_meta para que el now-playing no la vea como
+# cancion. Sin normalize: los audios ya se producen a -15 LUFS, y procesar un
+# request.queue aqui provoca el error "Early computation of source content-type".
+# ---------------------------------------------------------------------------
+cunas_queue = request.queue(id="cunas")
+cunas_queue.on_track(fun (m) -> begin
+  archivo = m["filename"]
+  log("CUNA AL AIRE: #{archivo}")
+  dura_cuna = null.get(default=35., request.duration(archivo))
+  cuna_hasta := time() + (if dura_cuna > 0. then dura_cuna else 35. end) + 1.
+  # Un error al anotar la prueba (permisos, disco) no puede tumbar la senal.
+  try
+    file.write(append=true, data="#{int_of_float(time())}\t#{archivo}\n", "/var/sub-wave/cunas/emisiones.log")
+  catch err do
+    log("CUNA SIN REGISTRO: #{err}")
+  end
+end)
+# ADBREAK_COLAS inicio
+adbreak_dia = request.queue(id="adbreak_dia")
+adbreak_noche = request.queue(id="adbreak_noche")
+def poll_adbreak() =
+  list.iter(fun (p) -> begin
+    let (archivo, cola) = p
+    if file.exists(archivo) then
+      contenido = file.contents(archivo)
+      file.remove(archivo)
+      list.iter(fun (r) -> begin
+        r = string.trim(r)
+        if r != "" then
+          log("ADBREAK en cola: #{r}")
+          ignore(cola.push(request.create(r)))
+        end
+      end, string.split(separator="\n", contenido))
+    end
+  end, [("/var/sub-wave/adbreak/dia.txt", adbreak_dia), ("/var/sub-wave/adbreak/noche.txt", adbreak_noche)])
+end
+thread.run(every=1.0, poll_adbreak)
+# ADBREAK_COLAS fin
+music = fallback(id="con_cunas", track_sensitive=true, [adbreak_dia, cunas_queue, music])
+
+def poll_cunas() =
+  if file.exists("/var/sub-wave/cuna.txt") then
+    contents = string.trim(file.contents("/var/sub-wave/cuna.txt"))
+    file.remove("/var/sub-wave/cuna.txt")
+    if contents != "" then
+      log("Cuna en cola: #{contents}")
+      ignore(cunas_queue.push(request.create(contents)))
+    end
+  end
+end
+thread.run(every=1.0, poll_cunas)
 
 music = cross(
   duration=crossfade_duration(),
@@ -286,9 +427,9 @@ def poll_voice() =
     if contents != "" then
       log("DJ says: #{contents}")
       if has_leadin then
-        ignore(voice_queue.push(request.create(leadin_path)))
+        encolar_voz("voz", leadin_path)
       end
-      ignore(voice_queue.push(request.create(contents)))
+      encolar_voz("voz", contents)
     end
   end
 end
@@ -301,9 +442,9 @@ def poll_intro() =
     if contents != "" then
       log("DJ talk-over: #{contents}")
       if has_leadin then
-        ignore(intro_queue.push(request.create(leadin_path)))
+        encolar_voz("intro", leadin_path)
       end
-      ignore(intro_queue.push(request.create(contents)))
+      encolar_voz("intro", contents)
     end
   end
 end
@@ -398,6 +539,62 @@ music_bus =
   end
 
 # ---------------------------------------------------------------------------
+# MADRUGADA — baladas continuas (mixes ~60-83 min) de 0h a 6h (hora ET del
+# contenedor, America/New_York). Reemplaza la rotacion normal por algo calmado
+# en esa franja. Archivos LOCALES en /var/sub-wave/baladas (fuera del escaneo
+# de Navidrome). El Live DJ (mas abajo) mantiene prioridad sobre esto.
+# ---------------------------------------------------------------------------
+baladas = playlist(id="baladas", mode="randomize", reload_mode="watch", "/var/sub-wave/baladas.m3u")
+baladas = normalize(target=-15., lufs=true, up=2., down=2., baladas)
+
+# Ultimo now-playing que escribio la IA (lo llena on_meta, mas abajo). Se usa
+# aqui al salir de madrugada y en el live-DJ al desconectar.
+last_np = ref("")
+
+def np_madrugada() =
+  ts = int_of_float(time())
+  j = json.stringify(compact=true, {
+    title = "Baladas de Madrugada",
+    artist = "Kultura Radio",
+    album = "Kultura Radio",
+    subsonic_id = "",
+    filename = "",
+    timestamp = ts
+  })
+  file.write(data=j, "/var/sub-wave/now-playing.json")
+end
+
+# Fundido de 3s entre franjas: a medianoche el mix de baladas RESUME congelado
+# a mitad (no hay inicio de pista, no dispara metadata), asi que la transicion
+# misma escribe el now-playing; al salir (6am) restaura el titulo de la
+# rotacion, que tambien resume la cancion que quedo a mitad.
+def tr_entra_baladas(a, b) =
+  np_madrugada()
+  add(normalize=false, [fade.out(duration=3., a), fade.in(duration=3., b)])
+end
+
+def tr_vuelve_rotacion(a, b) =
+  if last_np() != "" then file.write(data=last_np(), "/var/sub-wave/now-playing.json") end
+  add(normalize=false, [fade.out(duration=3., a), fade.in(duration=3., b)])
+end
+
+# Va sobre music_bus (antes del ducking) para que las voces del DJ suenen encima de las baladas.
+music_bus = switch(id="madrugada", track_sensitive=false,
+  transitions=[tr_entra_baladas, tr_vuelve_rotacion], [
+  ({ 0h-6h }, baladas),
+  ({true}, music_bus)
+])
+
+# ADBREAK_NOCHE inicio
+# De 0 a 6 los mixes de baladas duran una hora: el ADBREAK entra sin esperar fin de pista (el mix baja en
+# 1 s y sigue donde quedo). De dia esta cola no recibe nada.
+music_bus = fallback(id="adbreak_noche", track_sensitive=false,
+  transitions=[fun (a, b) -> sequence([(fade.out(duration=1., a):source), (b:source)]),
+               fun (a, b) -> sequence([(a:source), (fade.in(duration=2., b):source)])],
+  [adbreak_noche, music_bus])
+# ADBREAK_NOCHE fin
+
+# ---------------------------------------------------------------------------
 # DUCKING — gated talkbax, like a broadcast desk
 # ---------------------------------------------------------------------------
 # `smooth_add` drops the music to a fixed ratio whenever a voice source has
@@ -470,51 +667,6 @@ radio = fallback(track_sensitive=false, [radio, emergency])
 # Blank detection — skip if more than 5s of silence
 radio = blank.skip(max_blank=5.0, radio)
 
-# ---------------------------------------------------------------------------
-# MADRUGADA — baladas continuas (mixes ~60-83 min) de 0h a 6h (hora ET del
-# contenedor, America/New_York). Reemplaza la rotacion normal por algo calmado
-# en esa franja. Archivos LOCALES en /var/sub-wave/baladas (fuera del escaneo
-# de Navidrome). El Live DJ (mas abajo) mantiene prioridad sobre esto.
-# ---------------------------------------------------------------------------
-baladas = playlist(id="baladas", mode="randomize", reload_mode="watch", "/var/sub-wave/baladas.m3u")
-baladas = normalize(target=-15., lufs=true, up=2., down=2., baladas)
-
-# Ultimo now-playing que escribio la IA (lo llena on_meta, mas abajo). Se usa
-# aqui al salir de madrugada y en el live-DJ al desconectar.
-last_np = ref("")
-
-def np_madrugada() =
-  ts = int_of_float(time())
-  j = json.stringify(compact=true, {
-    title = "Baladas de Madrugada",
-    artist = "Kultura Radio",
-    album = "Kultura Radio",
-    subsonic_id = "",
-    filename = "",
-    timestamp = ts
-  })
-  file.write(data=j, "/var/sub-wave/now-playing.json")
-end
-
-# Fundido de 3s entre franjas: a medianoche el mix de baladas RESUME congelado
-# a mitad (no hay inicio de pista, no dispara metadata), asi que la transicion
-# misma escribe el now-playing; al salir (6am) restaura el titulo de la
-# rotacion, que tambien resume la cancion que quedo a mitad.
-def tr_entra_baladas(a, b) =
-  np_madrugada()
-  add(normalize=false, [fade.out(duration=3., a), fade.in(duration=3., b)])
-end
-
-def tr_vuelve_rotacion(a, b) =
-  if last_np() != "" then file.write(data=last_np(), "/var/sub-wave/now-playing.json") end
-  add(normalize=false, [fade.out(duration=3., a), fade.in(duration=3., b)])
-end
-
-radio = switch(id="madrugada", track_sensitive=false,
-  transitions=[tr_entra_baladas, tr_vuelve_rotacion], [
-  ({ 0h-6h }, baladas),
-  ({true}, radio)
-])
 
 # ---------------------------------------------------------------------------
 # LIVE DJ TAKEOVER — un DJ humano se conecta (Serato/VirtualDJ/Mixxx/BUTT/OBS)
@@ -557,7 +709,7 @@ live_dj = input.harbor(
   buffer=2.0,
   max=10.0,
   port=8090,
-  password=environment.get(default="change-me", "LIVE_DJ_PASSWORD"),
+  password=environment.get("LIVE365_PASSWORD"),
   on_connect=fun(_) -> begin
     log("LIVE DJ conectado — al aire")
     write_live_np("En vivo")
@@ -565,7 +717,8 @@ live_dj = input.harbor(
     # envia en background; si no esta, se ignora sin tumbar el takeover.
     try
       ignore(http.post("http://172.18.0.1:8099/live",
-        headers=[("Content-Type", "application/json")],
+        headers=[("Content-Type", "application/json"),
+                 ("X-Kultura-Push", string.trim(file.contents("/var/sub-wave/.push-key")))],
         data=json.stringify(compact=true, {dj = dj_name()}),
         timeout=5.0))
     catch _ do
@@ -636,8 +789,36 @@ radio = compress(
 #  2. insert_metadata — gives us a handle to push the correct title in from
 #     on_meta. After the strip above, this is the ONLY source of stream
 #     metadata, so the ICY title can no longer lag.
-radio = metadata.map(update=false, strip=true, fun(_) -> [], radio)
+# ADBREAK_META inicio
+# Con un ADBREAK se deja pasar SU titulo (es lo que Live365 detecta) y al terminar vuelve el de la cancion.
+icy_actual = ref([])
+icy_poner = ref(fun () -> ())
+def filtra_meta(m) =
+  t = m["title"]
+  # El cross vuelve a mandar el titulo del ADBREAK unos segundos antes de que acabe: eso no es otro corte.
+  if es_adbreak(m) and not (adbreak_al_aire() and t == adbreak_ultimo()) then
+    adbreak_ultimo := t
+    n = list.hd(default="60000", string.split(separator=" ", string.sub(t, start=8, length=string.length(t) - 8)))
+    dur = float_of_string(default=60000., n) / 1000.
+    dur = if dur < 10. or dur > 130. then 60. else dur end
+    adbreak_hasta := time() + dur
+    log("ADBREAK AL AIRE: #{t} (#{dur} s)")
+    archivo = m["filename"]
+    try
+      file.write(append=true, data="#{int_of_float(time())}\t#{archivo}\n", "/var/sub-wave/adbreak/emisiones.log")
+    catch err do
+      log("ADBREAK SIN REGISTRO: #{err}")
+    end
+    thread.run(delay=dur + 0.5, fun () -> if not adbreak_al_aire() then begin f = icy_poner(); f() end end)
+    m
+  else
+    []
+  end
+end
+radio = metadata.map(update=false, strip=true, filtra_meta, radio)
 radio = insert_metadata(radio)
+icy_poner := fun () -> if icy_actual() != [] then radio.insert_metadata(icy_actual()) end
+# ADBREAK_META fin
 
 def on_meta(m) =
   title = m["title"]
@@ -663,11 +844,9 @@ def on_meta(m) =
     last_np := json
     # Push the same metadata onto the Icecast stream so the ICY title
     # tracks the current song instead of lagging a transition behind.
-    radio.insert_metadata([
-      ("title", title),
-      ("artist", artist),
-      ("album", album)
-    ])
+    icy_actual := [("title", title), ("artist", artist), ("album", album)]
+    # Durante un ADBREAK no se pisa su titulo: icy_poner lo pone al terminar.
+    if not adbreak_al_aire() then radio.insert_metadata(icy_actual()) end
   end
 end
 

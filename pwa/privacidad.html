@@ -25,20 +25,25 @@
   a{color:var(--oro)}
   .en{margin-top:44px;padding-top:24px;border-top:1px solid var(--linea)}
   .en p,.en li{color:var(--suave);font-size:15px}
-  footer{margin-top:40px;color:var(--suave);font-size:13px;text-align:center}
+  .kfoot{margin-top:48px;padding:28px 16px 40px;border-top:1px solid rgba(244,247,251,.1);color:rgba(244,247,251,.6);font-size:14px;line-height:1.6;text-align:center}
+  .kfoot img{height:22px;width:auto;display:block;margin:0 auto 10px}
+  .kfoot span{display:block}
+  .kfoot .kf2{font-size:12.5px;opacity:.75;margin-top:2px}
+  .kfoot a{color:inherit;text-decoration:underline}
 </style>
 </head>
 <body>
 <div class="wrap">
-  <header><img src="/icons/wordmark-dark.png" alt="Kultura Radio"></header>
+  <header><img src="/icons/wordmark-radio.png" alt="Kultura Radio"></header>
 
   <h1>Política de privacidad</h1>
-  <p class="fecha">Última actualización: 3 de noviembre de 2026</p>
+  <p class="fecha">Última actualización: 12 de diciembre de 2026</p>
 
   <p>Kultura Radio es una emisora latina por internet de Raleigh, Carolina del Norte, y un proyecto de
   Softmedia. Esta política explica qué datos recibimos cuando escuchas la radio en kulturaradio.com o en
   nuestra app, y qué hacemos con ellos. La versión corta: <strong>no tienes que crear cuenta, no vendemos
-  tus datos y no usamos publicidad dirigida.</strong></p>
+  tus datos por dinero, y en la web usamos Google Analytics y el píxel de Meta para medir visitas y
+  anuncios.</strong></p>
 
   <h2>Qué datos recibimos</h2>
   <div class="card">
@@ -58,6 +63,21 @@
       <li><strong>Reporte técnico de la app:</strong> cuando la reproducción se corta o se reanuda, la app nos
       envía la versión de la app, qué pasó y un identificador aleatorio de sesión, para corregir fallas. No
       incluye datos personales.</li>
+      <li><strong>Conteo de oyentes:</strong> mientras escuchas por kulturaradio.com o la app, se envía al
+      empezar, cada 5 minutos y al parar un código aleatorio guardado en tu navegador o teléfono, para saber
+      cuántas personas escuchan y en qué horarios. No incluye tu nombre, tu número, tu ubicación ni tu IP.
+      Si llegaste por un enlace con código de campaña, por ejemplo desde un anuncio, también se guarda ese
+      código junto al código aleatorio, para saber qué anuncios traen oyentes.</li>
+      <li><strong>Medición de la web (Google Analytics y píxel de Meta):</strong> en la portada, la página de
+      la app, Anúnciate, Amigos y La Pulga, Google y Meta reciben tu dirección IP, el tipo de navegador, la
+      página que abriste, de dónde llegaste y si tocaste escuchar, bajar la app o enviar una solicitud de
+      anunciante. Para eso guardan cookies en tu navegador. Con eso sabemos cuánta gente entra y qué anuncios
+      funcionan, y Meta puede usarlo para mostrarte anuncios según su propia política. No les enviamos tu
+      nombre, tu número, tus pedidos, tus audios ni lo que escribes en un formulario. La app para teléfonos no
+      usa esta medición.</li>
+      <li><strong>La Pulga:</strong> si publicas un anuncio por WhatsApp, guardamos tu número, la foto (sin los
+      datos de ubicación que traen las fotos del teléfono) y lo que escribes. Tu número se muestra en el
+      anuncio porque tú lo pides, para que te escriban los interesados.</li>
       <li><strong>Aportes (Apoya a Kultura):</strong> los pagos los procesa Stripe. Nosotros no vemos ni
       guardamos los datos de tu tarjeta; solo recibimos el monto, el comprobante y el nombre que escribas si
       quieres que te mencionemos al aire.</li>
@@ -74,15 +94,17 @@
   familiar; no todos los audios salen al aire.</p>
 
   <h2>Con quién se comparten</h2>
-  <p>No vendemos ni alquilamos tus datos. Para operar usamos estos proveedores, que procesan datos solo
-  para darnos su servicio:</p>
+  <p>No vendemos tus datos por dinero ni los alquilamos. Para operar usamos estos proveedores, que procesan datos
+  para darnos su servicio. Google y Meta, además, pueden usar los datos de medición según sus propias
+  políticas:</p>
   <ul>
     <li><strong>Live365</strong>: transmisión de la radio y licencias musicales.</li>
     <li><strong>Twilio y WhatsApp (Meta)</strong>: mensajes de WhatsApp y llamadas.</li>
     <li><strong>OpenAI y Anthropic</strong>: transcripción de audios, voces del DJ y filtro de contenido.</li>
     <li><strong>Expo y Google (Firebase)</strong>: envío de notificaciones a tu teléfono.</li>
     <li><strong>Stripe</strong>: procesamiento de aportes.</li>
-    <li><strong>Hostinger</strong>: el servidor donde funciona la radio.</li>
+    <li><strong>Google Analytics y Meta (píxel)</strong>: medición de visitas y anuncios en la web.</li>
+    <li><strong>Hostinger</strong>: el servidor donde funciona la radio y el correo.</li>
   </ul>
   <p>Lo que sale al aire lo escuchan todos los oyentes, así que no incluyas en tus audios datos que no
   quieras hacer públicos.</p>
@@ -91,7 +113,9 @@
   <p>Los audios de dedicatorias, WhatsApp y llamadas que pasan el filtro, y sus transcripciones, se guardan
   hasta <strong>90 días</strong>, porque pueden usarse en la programación de la radio; después se borran
   automáticamente. Los audios que no pasan el filtro, sus transcripciones y los reportes técnicos se borran a
-  los <strong>30 días</strong>. Los identificadores de notificaciones se guardan mientras la app esté
+  los <strong>30 días</strong>. Los resúmenes diarios del conteo de oyentes y los códigos de campaña se borran a los
+  <strong>13 meses</strong>. Los anuncios de La Pulga, con su foto y tu número, se borran
+  <strong>30 días</strong> después de vencer o de que los quites. Los identificadores de notificaciones se guardan mientras la app esté
   instalada y aceptes notificaciones. Los comprobantes de aportes los conserva Stripe según sus obligaciones
   legales.</p>
 
@@ -104,6 +128,12 @@
   <p>Puedes pedirnos en cualquier momento que te digamos qué datos tuyos tenemos, que los corrijamos o que
   los borremos, incluido un audio que nos hayas enviado. Escríbenos y lo resolvemos.</p>
 
+  <h2>Cómo evitar la medición de Google y Meta</h2>
+  <p>Si tu navegador envía la señal Global Privacy Control, no cargamos Google Analytics ni el píxel de
+  Meta. También puedes bloquear o borrar las cookies en tu navegador, usar el
+  <a href="https://tools.google.com/dlpage/gaoptout">complemento de Google para no participar</a> o cambiar tus
+  <a href="https://www.facebook.com/adpreferences">preferencias de anuncios de Meta</a>. La radio funciona igual.</p>
+
   <h2>Contacto</h2>
   <p>Kultura Radio (Softmedia) · Raleigh, Carolina del Norte, EE.UU.<br>
   Correo: <a href="mailto:hola@kulturaradio.com">hola@kulturaradio.com</a><br>
@@ -115,7 +145,8 @@
   <div class="en">
     <h2>English summary</h2>
     <p>Kultura Radio is a Latin internet radio station from Raleigh, North Carolina, operated by Softmedia.
-    No account is required, we do not sell personal data, and we do not use targeted advertising.</p>
+    No account is required, we do not sell personal data for money, and the website uses Google Analytics
+    and the Meta pixel to measure visits and ads.</p>
     <ul>
       <li>We process your IP address to stream audio, count listeners, and enforce music-licensing
       territories (US, Canada, UK, Mexico).</li>
@@ -125,17 +156,32 @@
       automatically transcribed and moderated.</li>
       <li>With your permission we store a push-notification device token. The app sends anonymous playback
       diagnostics (app version, event, random session ID).</li>
+      <li>To count listeners, the website and the app send a random code stored on your device when playback
+      starts, every 5 minutes and when it stops. It carries no name, phone number, location or IP; daily
+      summaries are deleted after 13 months.</li>
+      <li>On the home, app, advertising, supporters and La Pulga pages, Google Analytics and the Meta pixel
+      set cookies and receive your IP address, browser type, page visited, referral source, and whether you
+      pressed play, opened an app store or sent an advertiser inquiry. Meta may use this to show you ads under
+      its own policy. We do not send them names, phone numbers, requests, audio or form contents. They are not
+      loaded if your browser sends the Global Privacy Control signal. The mobile app does not use them.</li>
+      <li>If you post on La Pulga, we keep your WhatsApp number, the photo (location data removed) and your
+      text; your number is shown on the ad at your request. Ads are deleted 30 days after they expire or you
+      remove them.</li>
       <li>Contributions are processed by Stripe; we never see card details. Advertiser inquiries are kept only
       to reply to them.</li>
       <li>Service providers: Live365, Twilio/WhatsApp, OpenAI, Anthropic, Expo/Google Firebase, Stripe,
-      Hostinger.</li>
+      Google Analytics, Meta, Hostinger.</li>
       <li>Approved audio and its transcripts are kept up to 90 days (they may be used in our programming);
       rejected audio, its transcripts, and diagnostics are deleted after 30 days. Intended for users 13+. Contact us at <a href="mailto:hola@kulturaradio.com">hola@kulturaradio.com</a> to access or delete
       your data.</li>
     </ul>
   </div>
 
-  <footer>Kultura Radio · la que nos une · Raleigh, NC · Kultura Radio es un proyecto de Softmedia</footer>
+  <footer class="kfoot">
+  <img src="/icons/wordmark-radio.png" alt="Kultura Radio">
+  <span>La que nos une · Carolina del Norte</span>
+  <span class="kf2">Kultura Radio es un proyecto de Softmedia · <a href="/privacidad">Política de privacidad</a> · <a href="/terminos">Términos</a></span>
+</footer>
 </div>
 </body>
 </html>

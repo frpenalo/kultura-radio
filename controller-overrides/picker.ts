@@ -11,8 +11,10 @@ import * as library from './library.js';
 import * as dj from '../llm/dj.js';
 import * as settings from '../settings.js';
 import { bpmCompat, keyCompat } from './mix.js';
-import { filterPickerCandidates, recencyWindowsForLibrary } from './recency.js';
+import { filterPickerCandidates, recencyWindowsForLibrary, trackKey } from './recency.js';
 import { readFileSync } from 'fs';
+import { createHash, randomBytes } from 'node:crypto';
+import { config } from '../config.js';
 
 const CANDIDATE_CAP = 18;
 const HISTORY_DEPTH = 4;
@@ -119,7 +121,17 @@ function krLoadParrilla(): any[] {
   return krParrilla!;
 }
 
-function krShowEnElAire(h: number, wd: number): any | null {
+// "fechas": ["MM-DD", "MM-DD"] (inclusive, puede cruzar el año) limita un show a una temporada.
+function krEnFechas(s: any, t: Date, madrugada: boolean): boolean {
+  if (!Array.isArray(s.fechas) || s.fechas.length !== 2) return true;
+  const d = madrugada ? new Date(t.getTime() - 86400000) : t;
+  const md = String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  const [a, b] = s.fechas;
+  return a <= b ? md >= a && md <= b : md >= a || md <= b;
+}
+
+function krShowEnElAire(t: Date): any | null {
+  const h = t.getHours(), wd = t.getDay();
   let best: any = null;
   for (const s of krLoadParrilla()) {
     const wraps = s.desde > s.hasta;
@@ -128,6 +140,7 @@ function krShowEnElAire(h: number, wd: number): any | null {
     // Un show que cruza medianoche: la madrugada pertenece al dia que arranco.
     const diaRef = wraps && h < s.hasta ? (wd + 6) % 7 : wd;
     if (!(s.dias || []).includes(diaRef)) continue;
+    if (!krEnFechas(s, t, wraps && h < s.hasta)) continue;
     if (!best || (s.prio || 1) > (best.prio || 1)) best = s;
   }
   return best;
@@ -135,7 +148,7 @@ function krShowEnElAire(h: number, wd: number): any | null {
 
 function krGeneroEn(t: Date): string {
   const h = t.getHours(), wd = t.getDay(); // 0=domingo ... 5=viernes 6=sabado
-  const show = krShowEnElAire(h, wd);
+  const show = krShowEnElAire(t);
   let cycle: string[] | null = show?.cycle?.length ? show.cycle : null;
   if (!cycle) {
     if (h === 19) cycle = ["Reggaeton", "Dembow"];
@@ -156,6 +169,29 @@ export function krGeneroDelBloque(): string {
   return krGeneroEn(krAhoraET());
 }
 
+// Kultura (17-nov): la siguiente canción se escoge cuando empieza la actual, unos 3-5 min antes de
+// sonar; su género tiene que ser el del bloque de la hora en que va a SONAR. De 0h a 6h la escogida
+// espera en la cola hasta que vuelve la rotación a las 6, así que cuenta como las 6.
+const KR_DURACION_SUPUESTA_S = 210;
+export async function krInicioDeLaSiguiente(queue: any): Promise<Date> {
+  const ahora = Date.now();
+  let fin = ahora + KR_DURACION_SUPUESTA_S * 1000;
+  const cur = queue?.current;
+  const inicio = Date.parse(cur?.startedAt || '');
+  let dur = Number(cur?.track?.duration) || 0;
+  if (!dur && cur?.track?.id) {
+    try { dur = Number((await subsonic.getSong(cur.track.id))?.duration) || 0; } catch {}
+  }
+  if (Number.isFinite(inicio) && dur > 0) fin = Math.max(ahora, inicio + dur * 1000);
+  const t = new Date(krAhoraET().getTime() + (fin - ahora));
+  if (t.getHours() < 6) t.setHours(6, 0, 0, 0);
+  return t;
+}
+
+export function krShowIdAhora(): string | null {
+  return krShowEnElAire(krAhoraET())?.id || null;
+}
+
 // Minutos hasta el proximo bloque de un genero (mirando hasta 12h de slots de
 // 20 min); null si no aparece. Lo usa el parqueo de pedidos en request.ts.
 export function krMinutosHastaGenero(gen: string): number | null {
@@ -170,8 +206,121 @@ export function krMinutosHastaGenero(gen: string): number | null {
 }
 // KR_BLOQUES end --------------------------------------------------------------
 
-async function buildCandidates(mood: string | null | undefined, recentIds: Set<string>, recentKeys: Set<string>, recentArtists: Set<string>, currentTrack: any, rankTarget: { bpm: number | null; key: string | null } | null = null, audioWaypoint: number[] | null = null) {
+// Kultura (12-nov, ahorro ~$0.63/dia): el pool ya viene confinado al genero del bloque,
+// sin repetidas recientes y ordenado por compatibilidad; se toma la primera sin preguntarle a la IA.
+const KR_PICK_IA = false;
+
+// KR_ESCOGIDAS (16-nov) ------------------------------------------------------
+// El selector recuerda lo que ESCOGE, no solo lo que ya sonó: una canción que espera en la cola de
+// Liquidsoap, o que nunca suena porque su archivo está dañado, no se vuelve a escoger. Se siembra de
+// picks.log al arrancar. Si el género se queda corto se afloja de a poco y nunca baja de 3 h.
+const KR_PICKS_LOG = '/var/sub-wave/logs/picks.log';
+const KR_TRAMOS_H = [72, 24, 8, 3];
+const KR_STOCK_POR_PICK = 40;
+let krEscogidas: { id: string | null; key: string; t: number }[] | null = null;
+
+function krCargarEscogidas() {
+  if (krEscogidas) return krEscogidas;
+  krEscogidas = [];
+  try {
+    const desde = Date.now() - KR_TRAMOS_H[0] * 3600_000;
+    for (const l of readFileSync(KR_PICKS_LOG, 'utf8').split('\n')) {
+      const p = l.split('\t');
+      if (p.length < 3) continue;
+      const t = Date.parse(p[0]);
+      if (!(t >= desde)) continue;
+      const i = p[2].indexOf(' — ');
+      if (i < 0) continue;
+      krEscogidas.push({ id: null, key: trackKey({ artist: p[2].slice(0, i), title: p[2].slice(i + 3) }), t });
+    }
+  } catch {}
+  return krEscogidas;
+}
+
+function krAnotarEscogida(song: any) {
+  const l = krCargarEscogidas();
+  l.push({ id: song?.id || null, key: trackKey(song), t: Date.now() });
+  const desde = Date.now() - KR_TRAMOS_H[0] * 3600_000;
+  while (l.length && l[0].t < desde) l.shift();
+}
+
+type KrTramo = { horas: number; ids: Set<string>; keys: Set<string> };
+
+// Lista familiar y canciones que no cargan (las bloquea el Curador). Se relee cada minuto; si el
+// archivo no se puede leer se queda con la última lista buena.
+let krBloq = new Set<string>();
+let krBloqAt = 0;
+function krBloqueadas(): Set<string> {
+  if (Date.now() - krBloqAt < 60_000) return krBloq;
+  krBloqAt = Date.now();
+  try {
+    krBloq = new Set(JSON.parse(readFileSync('/var/sub-wave/blocklist.json', 'utf8')).ids || []);
+  } catch {}
+  return krBloq;
+}
+
+// Por cada ventana: lo que sonó (o suena) más lo que se escogió en ese tiempo.
+function krTramos(queue: any): KrTramo[] {
+  const escogidas = krCargarEscogidas();
+  return KR_TRAMOS_H.map((horas) => {
+    const { ids, keys } = queue.recentlyPlayed(horas);
+    const desde = Date.now() - horas * 3600_000;
+    for (const e of escogidas) {
+      if (e.t < desde) continue;
+      if (e.id) ids.add(e.id);
+      keys.add(e.key);
+    }
+    return { horas, ids, keys };
+  });
+}
+
+function krFrescas(lista: any[], tr: KrTramo) {
+  const bloq = krBloqueadas();
+  return lista.filter((t: any) => t?.id && !bloq.has(t.id) && !tr.ids.has(t.id) && !tr.keys.has(trackKey(t)));
+}
+
+// Todas las canciones del género (getSongsByGenre pagina de a 500), en caché 30 min.
+async function krGeneroCompleto(genero: string): Promise<any[]> {
+  return memo(`kr-genero:${genero}`, CACHE_TTL_MS, async () => {
+    const out: any[] = [];
+    for (let offset = 0; offset < 10000; offset += 500) {
+      const salt = randomBytes(8).toString('hex');
+      const url = new URL(`${config.navidrome.url}/rest/getSongsByGenre`);
+      const q: Record<string, string> = {
+        u: config.navidrome.user, s: salt, v: config.navidrome.apiVersion, c: config.navidrome.clientName,
+        t: createHash('md5').update(config.navidrome.password + salt).digest('hex'),
+        f: 'json', genre: genero, count: '500', offset: String(offset),
+      };
+      for (const [k, v] of Object.entries(q)) url.searchParams.set(k, String(v));
+      const r: any = await (await fetch(url)).json();
+      const songs = r?.['subsonic-response']?.songsByGenre?.song || [];
+      out.push(...songs.filter((x: any) => !subsonic.isStationArchive(x)));
+      if (songs.length < 500) break;
+    }
+    return out;
+  });
+}
+// KR_ESCOGIDAS end ------------------------------------------------------------
+
+// Kultura (18-nov): library.db (junio) recuerda canciones que ya se borraron y getSong las sigue
+// devolviendo; solo el stream dice la verdad (audio si existe, JSON de error si no). Si Navidrome no
+// responde no se descarta nada: el problema entonces no es de la canción.
+export async function krSePuedeTocar(song: any): Promise<boolean> {
+  if (!song?.id) return false;
+  try {
+    const ctl = new AbortController();
+    const r = await fetch(subsonic.getRawStreamUrl(song.id), { headers: { Range: 'bytes=0-1' }, signal: ctl.signal });
+    const audio = r.ok && /^audio\//.test(r.headers.get('content-type') || '');
+    ctl.abort();
+    return audio;
+  } catch {
+    return true;
+  }
+}
+
+async function buildCandidates(mood: string | null | undefined, tramos: KrTramo[], recentArtists: Set<string>, currentTrack: any, rankTarget: { bpm: number | null; key: string | null } | null = null, audioWaypoint: number[] | null = null, krInicio: Date | null = null) {
   await library.load();
+  const recentIds = tramos[0].ids;
   const pool: any[] = [];
   const sources: Record<string, number> = {};
   const add = (label: string, items: any[]) => {
@@ -348,28 +497,42 @@ async function buildCandidates(mood: string | null | undefined, recentIds: Set<s
   // organico trae poco de ese genero, rellena directo de la biblioteca; y si
   // el genero no tiene stock, se queda el pool original (mejor mezcla que
   // silencio).
-  const krGenero = krGeneroDelBloque();
-  let krPool = pool.filter((t: any) => String(t.genre || "") === krGenero);
-  if (krPool.length < 8) {
-    try {
-      const extra = await subsonic.getSongsByGenre(krGenero, { count: 150 });
-      const frescas = sampleWithRecentFallback(shuffle(extra), recentIds, 40)
-        .map((t: any) => ({ ...t, _source: "kr-bloque" }));
-      krPool = krPool.concat(frescas);
-      sources["kr-bloque"] = (sources["kr-bloque"] || 0) + frescas.length;
-    } catch {}
+  // KR_ESCOGIDAS: primero el género del bloque (lo orgánico más el género completo), aflojando la
+  // ventana de a poco; si ni a 3 h queda nada, presta de los otros géneros antes que repetir.
+  const krGenero = krInicio ? krGeneroEn(krInicio) : krGeneroDelBloque();
+  let stock: any[] = [];
+  try {
+    stock = (await krGeneroCompleto(krGenero)).map((t: any) => ({ ...t, _source: "kr-bloque" }));
+  } catch {}
+  const krIdsGenero = new Set(stock.map((t: any) => t.id));
+  const organicoGenero = pool.filter((t: any) => String(t.genre || "") === krGenero && krIdsGenero.has(t.id));
+  let elegidas: any[] = [];
+  for (const tr of tramos) {
+    elegidas = krFrescas(organicoGenero, tr).concat(shuffle(krFrescas(stock, tr)).slice(0, KR_STOCK_POR_PICK));
+    if (elegidas.length) { sources["kr-genero"] = elegidas.length; sources["tramo-h"] = tr.horas; break; }
   }
-  if (krPool.length > 0) {
-    pool.length = 0;
-    pool.push(...krPool);
-    sources["kr-genero"] = krPool.length;
+  // Kultura (17-nov): "Navidad Merengue" sin navideñas frescas sigue con merengue normal, nunca con
+  // otro ritmo.
+  if (!elegidas.length && krGenero.startsWith("Navidad ")) {
+    let ritmo: any[] = [];
+    try {
+      ritmo = (await krGeneroCompleto(krGenero.slice("Navidad ".length))).map((t: any) => ({ ...t, _source: "kr-ritmo" }));
+    } catch {}
+    for (const tr of tramos) {
+      elegidas = shuffle(krFrescas(ritmo, tr)).slice(0, KR_STOCK_POR_PICK);
+      if (elegidas.length) { sources["kr-ritmo"] = elegidas.length; sources["tramo-h"] = tr.horas; break; }
+    }
+  }
+  if (!elegidas.length) {
+    for (const tr of tramos) {
+      elegidas = krFrescas(pool, tr);
+      if (elegidas.length) { sources["prestada"] = elegidas.length; sources["tramo-h"] = tr.horas; break; }
+    }
   }
 
   const curAnalysis = rankTarget
     || (currentTrack?.id ? analysisFor(currentTrack) : { bpm: null, key: null });
-  const final = filterPickerCandidates(softRankByCompat(pool, curAnalysis), {
-    recentIds,
-    recentKeys,
+  const final = filterPickerCandidates(softRankByCompat(elegidas, curAnalysis), {
     recentArtists,
     artistCounts: perArtist,
     maxPerArtist: MAX_PER_ARTIST,
@@ -402,12 +565,20 @@ function summariseRecent(queue: any) {
 // ---------------------------------------------------------------------------
 
 export async function pickViaPool(queue, ctx, rankTarget: { bpm: number | null; key: string | null } | null = null, audioWaypoint: number[] | null = null) {
+  const r = await krPickViaPool(queue, ctx, rankTarget, audioWaypoint);
+  if (r?.song) krAnotarEscogida(r.song);
+  return r;
+}
+
+async function krPickViaPool(queue, ctx, rankTarget: { bpm: number | null; key: string | null } | null = null, audioWaypoint: number[] | null = null) {
   await library.load();
   const windows = recencyWindowsForLibrary(library.stats().distinctArtists);
-  const { ids: recentIds, keys: recentKeys } = queue.recentlyPlayed(windows.trackHours);
+  const tramos = krTramos(queue);
   const recentArtists = queue.recentArtistsSince(windows.artistHours);
   const currentTrack = queue.current?.track || null;
-  const { candidates, sources } = await buildCandidates(ctx.dominantMood, recentIds, recentKeys, recentArtists, currentTrack, rankTarget, audioWaypoint);
+  const krInicio = await krInicioDeLaSiguiente(queue);
+  const { candidates, sources } = await buildCandidates(ctx.dominantMood, tramos, recentArtists, currentTrack, rankTarget, audioWaypoint, krInicio);
+  sources['para-min'] = Math.round((krInicio.getTime() - krAhoraET().getTime()) / 60000);
 
   if (candidates.length === 0) {
     queue.log('picker', 'no candidates available, skipping LLM pick');
@@ -420,6 +591,14 @@ export async function pickViaPool(queue, ctx, rankTarget: { bpm: number | null; 
       .map(([k, v]) => `${k}=${v}`)
       .join(' ')})`,
   );
+
+  if (!KR_PICK_IA) {
+    for (const c of candidates) {
+      if (await krSePuedeTocar(c)) return { song: c, reason: 'pool sin IA', source: c._source };
+      queue.log('picker', `descartada, el archivo ya no existe: ${c.title} — ${c.artist}`);
+    }
+    return null;
+  }
 
   const recentPlays = summariseRecent(queue);
 

@@ -2,7 +2,7 @@
 # Raíz = la PWA de Kultura (estática). /admin y /onboarding siguen en el
 # Next.js de SUB/WAVE; /api → controller; /stream → broadcast.
 {
-	email frpenalo@gmail.com
+	email hola@kulturaradio.com
 }
 
 kulturaradio.com, www.kulturaradio.com {
@@ -16,6 +16,9 @@ kulturaradio.com, www.kulturaradio.com {
 
 	@streams path /stream.mp3 /stream.opus
 	handle @streams {
+		forward_auth 172.18.0.1:8098 {
+			uri /geo-check
+		}
 		reverse_proxy broadcast:7702 {
 			flush_interval -1
 			# Un reload de Caddy cierra por defecto las conexiones largas: sin
@@ -59,6 +62,25 @@ kulturaradio.com, www.kulturaradio.com {
 		reverse_proxy 172.18.0.1:8098
 	}
 
+	# Planes de /anunciate: paso antes de pagar y datos de la cuna despues.
+	@anuncios path /api/anuncio-inicio /api/tu-cuna
+	handle @anuncios {
+		uri strip_prefix /api
+		reverse_proxy 172.18.0.1:8098
+	}
+
+	# App de Android: Google Play no permite el link a aportes externos (Stripe).
+	# La web y el iPhone (solo tienda de EE. UU.) siguen viendo el boton.
+	@apoya_android {
+		path /apoya.json
+		header_regexp User-Agent (?i)(okhttp|dalvik)
+	}
+	handle @apoya_android {
+		header Content-Type application/json
+		header Cache-Control "no-cache, must-revalidate"
+		respond `{"activo": false}` 200
+	}
+
 	@streamcfg path /api/stream-config
 	handle @streamcfg {
 		rewrite * /stream-config
@@ -72,7 +94,9 @@ kulturaradio.com, www.kulturaradio.com {
 	@curapi path /api/curador/*
 	handle @curapi {
 		uri strip_prefix /api
-		reverse_proxy 172.18.0.1:8098
+		reverse_proxy 172.18.0.1:8098 {
+			header_up X-Kultura-Curador {env.CURADOR_PROXY_KEY}
+		}
 	}
 
 	@vozll path /api/voz-llamada /api/voz-llamada-fin /api/voz-llamada-grabacion
@@ -83,6 +107,42 @@ kulturaradio.com, www.kulturaradio.com {
 
 	@stripewh path /api/stripe-webhook
 	handle @stripewh {
+		uri strip_prefix /api
+		reverse_proxy 172.18.0.1:8098
+	}
+
+	@pulgarep path /api/pulga-reporte
+	handle @pulgarep {
+		uri strip_prefix /api
+		reverse_proxy 172.18.0.1:8098
+	}
+
+	@reporte path /api/reporte-datos
+	handle @reporte {
+		uri strip_prefix /api
+		reverse_proxy 172.18.0.1:8098
+	}
+
+	@oyente path /api/oyente
+	handle @oyente {
+		uri strip_prefix /api
+		reverse_proxy 172.18.0.1:8098
+	}
+
+	@visita path /api/visita
+	handle @visita {
+		uri strip_prefix /api
+		reverse_proxy 172.18.0.1:8098
+	}
+
+	@favorito path /api/favorito
+	handle @favorito {
+		uri strip_prefix /api
+		reverse_proxy 172.18.0.1:8098
+	}
+
+	@patro path /api/patrocinio
+	handle @patro {
 		uri strip_prefix /api
 		reverse_proxy 172.18.0.1:8098
 	}
@@ -150,9 +210,19 @@ kulturaradio.com, www.kulturaradio.com {
 		rewrite /app /app.html
 		# Landing de anunciantes: kulturaradio.com/anunciate
 		rewrite /anunciate /anunciate.html
+		# La Pulga de Kultura (vecinos venden gratis, se publica por WhatsApp)
+		rewrite /pulga /pulga.html
+		# Reporte privado de cada anunciante: kulturaradio.com/reporte/<token>
+		rewrite /reporte/* /reporte.html
+		# Amigos de Kultura: aportes unicos y mensuales
+		rewrite /amigos /amigos.html
 	rewrite /cabina /cabina.html
 	rewrite /privacidad /privacidad.html
 	rewrite /privacy /privacidad.html
+	rewrite /terminos /terminos.html
+	rewrite /terms /terminos.html
+	rewrite /borrar-datos /borrar-datos.html
+	rewrite /delete-data /borrar-datos.html
 	rewrite /curador /curador.html
 		root * /srv/pwa
 		try_files {path} /index.html

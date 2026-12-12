@@ -24,7 +24,7 @@ export const router = express.Router();
 const SAY_TEXT_MAX = 500;
 // Duck level: 'dj-speak' → say.txt (heavy duck, solo DJ moment);
 // 'link' → intro.txt (light duck, voice over the track).
-const SAY_KINDS = ['dj-speak', 'link', 'capsule'];
+const SAY_KINDS = ['dj-speak', 'link', 'capsule', 'capsule-verse'];
 
 // ---------------------------------------------------------------------------
 // GET /dj/skills — skill catalogue for the command-center UI

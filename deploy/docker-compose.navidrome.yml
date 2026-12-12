@@ -45,7 +45,10 @@ services:
       - ./controller/dj.ts:/app/src/routes/dj.ts:ro
       - ./controller/request.ts:/app/src/routes/request.ts:ro
       - ./controller/dj_llm.ts:/app/src/llm/dj.ts:ro
+      - ./controller/sdk.ts:/app/src/llm/sdk.ts:ro
       - ./controller/picker.ts:/app/src/music/picker.ts:ro
       - ./controller/recency.ts:/app/src/music/recency.ts:ro
+      - ./controller/scheduler.ts:/app/src/broadcast/scheduler.ts:ro
+      - ./controller/queue.ts:/app/src/broadcast/queue.ts:ro
       - ./controller/config.ts:/app/src/config.ts:ro
       - ./state/parrilla:/app/parrilla:ro

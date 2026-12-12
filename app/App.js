@@ -11,6 +11,8 @@ import {
   Easing,
   Image,
   Linking,
+  PixelRatio,
+  Platform,
   Pressable,
   ScrollView,
   Share,
@@ -19,6 +21,7 @@ import {
   Text,
   TextInput,
   View,
+  useWindowDimensions,
 } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -27,7 +30,6 @@ import {
   AudioModule,
   RecordingPresets,
   createAudioPlayer,
-  useAudioPlayerStatus,
   useAudioRecorder,
 } from "expo-audio";
 import * as FileSystem from "expo-file-system/legacy";
@@ -42,21 +44,31 @@ import {
   Outfit_400Regular,
   Outfit_500Medium,
   Outfit_600SemiBold,
+  Outfit_700Bold,
 } from "@expo-google-fonts/outfit";
 import { BebasNeue_400Regular } from "@expo-google-fonts/bebas-neue";
 import { APP_VER, BASE, THEMES, registrarTemas } from "./src/theme";
 import {
   enterRecordMode,
+  estaSonando,
   exitRecordMode,
-  player,
+  motorActual,
+  sesionActual,
+  onLatido,
   reanudarSiQuiere,
   startStream,
   stopStream,
   updateNowPlaying,
+  useEstadoRadio,
 } from "./src/player";
 import { registerPush } from "./src/push";
+import { alternarFavorita, esFavorita, useFavoritas } from "./src/favoritas";
+import Intro from "./src/Intro";
+import { elegirTV, useTV } from "./src/tv";
+import { AirPlayToque, useAirPlay } from "./src/airplay";
+import { useDedicatoria } from "./src/dedicatoria";
+import { buscarActualizacion } from "./src/actualizar";
 
-const PERIODS = { morning: "Mañana", afternoon: "Tarde", evening: "Noche", night: "Noche", late: "Madrugada" };
 const REQ_COOLDOWN_MS = 15 * 60 * 1000;
 const SLEEP_STEPS = [0, 15, 30, 60];
 
@@ -412,18 +424,55 @@ function Vinyl() {
 // nacen con cada montaje). Si viviera arriba, cualquier reconstruccion de la
 // pantalla (cambio de tema, de pestana) deja la animacion nativa huerfana y
 // el disco se congela.
-function SpinningVinyl({ playing, art }) {
-  const spin = useRef(new Animated.Value(0)).current;
+// Fundido corto al cambiar de cancion: se apaga, cambia el texto y vuelve (como en la web).
+function useFundido(clave, valor) {
+  const op = useRef(new Animated.Value(1)).current;
+  const [visible, setVisible] = useState(valor);
+  const primera = useRef(true);
   useEffect(() => {
-    if (playing) {
-      const loop = Animated.loop(
+    if (primera.current) { primera.current = false; setVisible(valor); return; }
+    let vivo = true;
+    Animated.timing(op, { toValue: 0, duration: 175, useNativeDriver: true }).start(() => {
+      if (!vivo) return;
+      setVisible(valor);
+      Animated.timing(op, { toValue: 1, duration: 175, useNativeDriver: true }).start();
+    });
+    return () => { vivo = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clave]);
+  return [visible, op];
+}
+
+function SpinningVinyl({ playing, art }) {
+  // Animated.loop nativo arranca desde el valor en que quedo el disco y en cada vuelta regresa a
+  // ese valor: tras una pausa la vuelta se acorta y brinca. Por eso el giro va siempre de 0 a 1 y
+  // el angulo donde quedo se guarda aparte, en "base".
+  const spin = useRef(new Animated.Value(0)).current;
+  const base = useRef(new Animated.Value(0)).current;
+  const angulo = useRef(0);
+  useEffect(() => {
+    if (!playing) return;
+    let loop = null;
+    let cancelado = false;
+    spin.stopAnimation((v) => {
+      if (cancelado) return;
+      angulo.current = (angulo.current + v) % 1;
+      base.setValue(angulo.current);
+      spin.setValue(0);
+      loop = Animated.loop(
         Animated.timing(spin, { toValue: 1, duration: 7000, easing: Easing.linear, useNativeDriver: true })
       );
       loop.start();
-      return () => loop.stop();
-    }
-  }, [playing, spin]);
-  const rotate = spin.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "360deg"] });
+    });
+    return () => {
+      cancelado = true;
+      if (loop) loop.stop();
+    };
+  }, [playing, spin, base]);
+  const rotate = useMemo(
+    () => Animated.add(base, spin).interpolate({ inputRange: [0, 2], outputRange: ["0deg", "720deg"] }),
+    [base, spin]
+  );
   return (
     <Animated.View style={{ transform: [{ rotate }] }}>
       {art ? (
@@ -525,7 +574,23 @@ function WaveBar({ seed, playing, color }) {
 function Root() {
   const { T, s, themeKey, setThemeKey } = useTheme();
   const insets = useSafeAreaInsets();
+  // Vinilo proporcional: con el espacio libre REAL de la pestana Radio (pantalla,
+  // muescas, cintillo, letra agrandada del telefono). 160-270 pt y nunca mas del 60% del ancho.
+  const { width: anchoPantalla } = useWindowDimensions();
+  const [altoRadio, setAltoRadio] = useState(0);
+  const [altoCintillo, setAltoCintillo] = useState(0);
+  // El cintillo llega por red: se le reserva su alto para que no achique el vinilo al aparecer.
+  const libreRadio = altoRadio - (80 + insets.bottom) - Math.max(altoCintillo, 60) - 14;
+  const vinilo = altoRadio
+    ? Math.round(Math.max(160, Math.min(libreRadio * 0.52, 270, anchoPantalla * 0.6,
+        libreRadio - (24 + 198 * PixelRatio.getFontScale()))))
+    : 236;
   const [tab, setTab] = useState("radio");
+  const [pedidoInicial, setPedidoInicial] = useState("");
+  const irAPedir = useCallback((texto) => {
+    setPedidoInicial(texto);
+    setTab("pedir");
+  }, []);
   const [np, setNp] = useState({ title: "Kultura Radio", artist: "la que nos une", live: false, album: "", art: null });
   const [ctx, setCtx] = useState({});
   const [online, setOnline] = useState(null);
@@ -533,12 +598,64 @@ function Root() {
   const [prog, setProg] = useState(null);
   const [sleepIdx, setSleepIdx] = useState(0);
 
-  const status = useAudioPlayerStatus(player);
-  const playing = !!(status && (status.playing || status.isBuffering));
+  const radio = useEstadoRadio();
+  const tv = useTV();
+  const tvRef = useRef(tv);
+  tvRef.current = tv;
+  const playingLocal = radio.sonando || radio.cargando;
+  // Transmitiendo al TV, el boton y el disco siguen al TV, no al telefono.
+  const playing = tv.conectado ? tv.sonando : playingLocal;
   const npRef = useRef(np);
   npRef.current = np;
-  const playingRef = useRef(playing);
-  playingRef.current = playing;
+
+  // Boton "Apoya" de la barra de arriba: mismo link que la tarjeta de Mas;
+  // si apoya.json se apaga en el servidor, el boton desaparece. En iOS el
+  // link externo solo lo permite la App Store de EE. UU.: la app se publica
+  // solo ahi; para otros paises habria que ocultarlo segun la tienda. En
+  // Android no se muestra: Google Play no permite el link a aportes externos.
+  const [apoyaUrl, setApoyaUrl] = useState(null);
+  const apoyaOk = useRef(false);
+  useEffect(() => {
+    const cargar = () => {
+      if (apoyaOk.current) return;
+      fetch(BASE + "/apoya.json?t=" + Date.now())
+        .then((r) => r.json())
+        .then((d) => {
+          apoyaOk.current = true;
+          if (d && d.activo && d.url && Platform.OS !== "android") setApoyaUrl(d.url);
+        })
+        .catch(() => {});
+    };
+    cargar();
+    // Si la app abrio sin red, se vuelve a pedir al regresar a ella hasta que responda.
+    const app = AppState.addEventListener("change", (st) => { if (st === "active") cargar(); });
+    return () => app.remove();
+  }, []);
+
+  // El fondo del tema se baja de internet: si fallo (app abierta sin red), se
+  // reintenta al volver a la app y una vez a los 20 s.
+  const [fondoIntento, setFondoIntento] = useState(0);
+  const fondoFallo = useRef(false);
+  const fondoTimer = useRef(null);
+  const reintentarFondo = useCallback(() => {
+    if (!fondoFallo.current) return;
+    fondoFallo.current = false;
+    setFondoIntento((n) => n + 1);
+  }, []);
+  const fondoError = () => {
+    fondoFallo.current = true;
+    if (!fondoTimer.current) fondoTimer.current = setTimeout(reintentarFondo, 20000);
+  };
+  useEffect(() => {
+    const app = AppState.addEventListener("change", (st) => { if (st === "active") reintentarFondo(); });
+    return () => { app.remove(); clearTimeout(fondoTimer.current); };
+  }, [reintentarFondo]);
+  const fondoUri = T.fondo && fondoIntento
+    ? T.fondo + (T.fondo.includes("?") ? "&" : "?") + "r=" + fondoIntento
+    : T.fondo;
+  useEffect(() => { buscarActualizacion(); }, []);
+  const playingRef = useRef(playingLocal);
+  playingRef.current = playingLocal;
 
   // ---- Ahora suena. OJO: React Native PAUSA setInterval en segundo plano
   // (Android); la lock screen se alimenta del heartbeat de playbackStatusUpdate
@@ -568,7 +685,7 @@ function Root() {
   useEffect(() => {
     poll();
     const id = setInterval(poll, 15000);
-    const beat = player.addListener("playbackStatusUpdate", () => {
+    const beat = onLatido(() => {
       if (Date.now() - lastPollRef.current > 12000) poll();
     });
     const app = AppState.addEventListener("change", (st) => {
@@ -583,8 +700,9 @@ function Root() {
 
   // Geo: la licencia (Live365) cubre US/CA/UK/MX; fuera de ahi no se reproduce.
   const geoOkRef = useRef(true);
+  const geoListoRef = useRef(Promise.resolve());
   useEffect(() => {
-    fetch(BASE + "/api/geo")
+    geoListoRef.current = fetch(BASE + "/api/geo")
       .then((r) => r.json())
       .then((g) => {
         if (g && g.permitido === false) {
@@ -605,6 +723,7 @@ function Root() {
   }, []);
 
   const toggle = useCallback(() => {
+    if (tvRef.current.conectado) { tvRef.current.alternar(); return; }
     if (playingRef.current) stopStream();
     else {
       if (geoBloqueado()) return;
@@ -617,9 +736,13 @@ function Root() {
   // arranca sola. El permiso de push se pide a los 30s de escucha (no en la
   // entrada, que espanta).
   useEffect(() => {
+    // El encendido espera la respuesta del pais (maximo 3 s); si tarda mas,
+    // arranca y la respuesta lo apaga si esta fuera de licencia.
     const t = setTimeout(() => {
-      if (!geoOkRef.current) return;
-      startStream(npRef.current).then(poll).catch(() => {});
+      Promise.race([geoListoRef.current, new Promise((r) => setTimeout(r, 3000))]).then(() => {
+        if (!geoOkRef.current) return;
+        startStream(npRef.current).then(poll).catch(() => {});
+      });
     }, 700);
     const p = setTimeout(() => registerPush(), 30000);
     return () => { clearTimeout(t); clearTimeout(p); };
@@ -640,12 +763,12 @@ function Root() {
     return () => clearTimeout(sleepTimer.current);
   }, [sleepIdx]);
 
-  const loadProgram = useCallback(() => {
-    setUpcoming(null);
+  const loadProgram = useCallback((callado) => {
+    if (!callado) setUpcoming(null);
     fetch(BASE + "/api/state", { cache: "no-store" })
       .then((r) => r.json())
       .then((d) => setUpcoming(((d && d.upcoming) || []).slice(0, 6)))
-      .catch(() => setUpcoming([]));
+      .catch(() => { if (!callado) setUpcoming([]); });
     fetch(BASE + "/api/programa", { cache: "no-store" })
       .then((r) => r.json())
       .then(setProg)
@@ -657,11 +780,20 @@ function Root() {
     if (name === "programa") loadProgram();
   };
 
-  const chips = [];
-  const time = ctx.time || {}, w = ctx.weather || {};
-  if (time.period) chips.push({ txt: PERIODS[time.period] || time.period, hot: true });
-  if (np.album) chips.push({ txt: np.album.replace("Kultura Radio - ", "") });
-  if (w.temp != null) chips.push({ txt: w.temp + "°" + (w.tempUnit || "F") + " · Raleigh" });
+  // Con Programa abierta, "Lo que viene" se refresca solo (el DJ escoge la
+  // siguiente cada 3-6 min) y al volver a la app; sin "Cargando…" en medio.
+  useEffect(() => {
+    if (tab !== "programa") return;
+    const t = setInterval(() => loadProgram(true), 30000);
+    const app = AppState.addEventListener("change", (st) => { if (st === "active") loadProgram(true); });
+    return () => { clearInterval(t); app.remove(); };
+  }, [tab, loadProgram]);
+
+  const w = ctx.weather || {};
+  const favs = useFavoritas();
+  const cancionReal = !!np.title && np.title !== "Kultura Radio" && !np.live;
+  const fav = cancionReal && esFavorita(favs, np.title, np.artist);
+  const [npVisto, npOpacidad] = useFundido(np.title + "|" + np.artist, { title: np.title, artist: np.artist });
 
   const sleepMins = SLEEP_STEPS[sleepIdx];
 
@@ -681,7 +813,7 @@ function Root() {
           fuerte abajo (pestañas). */}
       {!!T.fondo && (
         <>
-          <Image source={{ uri: T.fondo }} resizeMode="cover" style={StyleSheet.absoluteFill} />
+          <Image source={{ uri: fondoUri }} onError={fondoError} resizeMode="cover" style={StyleSheet.absoluteFill} />
           <LinearGradient
             colors={["rgba(7,23,37,0.62)", "rgba(7,23,37,0.28)", "rgba(7,23,37,0.16)", "rgba(7,23,37,0.55)", "rgba(7,23,37,0.82)"]}
             locations={[0, 0.3, 0.55, 0.82, 1]}
@@ -694,37 +826,35 @@ function Root() {
 
       {/* TOP BAR */}
       <View style={s.topbar}>
-        {T.markGrad ? (
-          <LinearGradient colors={T.markGrad} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.mark}>
-            <Text style={[s.markK, { color: "#FFFFFF" }]}>K</Text>
-          </LinearGradient>
-        ) : (
-          <View style={s.mark}><Text style={s.markK}>K</Text></View>
-        )}
+        <Image source={require("./assets/logo-k.png")} style={s.markLogo} resizeMode="contain" />
         <View>
           <Text style={s.brandH}>Kultura Radio</Text>
           <Text style={s.brandP}>LA QUE NOS UNE</Text>
         </View>
         <View style={s.topRight}>
+          {w.temp != null && <Text style={s.temp}>{w.temp}°{w.tempUnit || "F"}</Text>}
           <Pressable onPress={() => setSleepIdx((sleepIdx + 1) % SLEEP_STEPS.length)} style={s.moonBtn}>
             <Ionicons name="moon-outline" size={17} color={sleepMins ? T.amber : T.muted} />
             {sleepMins > 0 && <Text style={s.moonTxt}>{sleepMins}</Text>}
           </Pressable>
-          <View style={[s.livePill, online === false && s.livePillOff]}>
-            <View style={[s.dot, online && s.dotOn]} />
-            <Text style={s.livePillTxt}>
-              {online == null ? "CONECTANDO" : online ? "EN VIVO" : "SIN SEÑAL"}
-            </Text>
-          </View>
-          <Text style={s.ver}>{APP_VER}</Text>
+          {apoyaUrl && (
+            <Pressable onPress={() => Linking.openURL(apoyaUrl).catch(() => {})} style={s.apoyaBtn} hitSlop={6}>
+              <Ionicons name="heart" size={13} color={T.red || "#FF1744"} />
+              <Text style={s.apoyaTxt}>Apoya</Text>
+            </Pressable>
+          )}
         </View>
       </View>
 
       {/* CONTENIDO */}
-      <ScrollView style={s.flex} contentContainerStyle={{ flexGrow: 1, paddingBottom: 108 + insets.bottom }}>
+      <ScrollView style={s.flex} onLayout={(e) => setAltoRadio(e.nativeEvent.layout.height)} contentContainerStyle={{ flexGrow: 1, paddingBottom: (tab === "radio" ? 80 : 108) + insets.bottom }}>
         {tab === "radio" && (
           <View style={s.hero}>
-            <View style={s.halo}>
+           <View style={s.heroCentro}>
+            <View style={{ flex: 0.6 }} />
+            <View style={{ width: vinilo, height: vinilo, marginBottom: 24, alignItems: "center", justifyContent: "center",
+              opacity: altoRadio ? 1 : 0 }}>
+            <View style={[s.halo, { marginBottom: 0, transform: [{ scale: vinilo / 236 }] }]}>
               <PulseRing size={236} color={T.amber + "55"} delay={0} />
               <PulseRing size={236} color={T.amber + "4D"} delay={1300} />
               <SpinningVinyl key={themeKey} playing={playing} art={np.art} />
@@ -735,20 +865,33 @@ function Root() {
                 </LinearGradient>
               </Pressable>
             </View>
+            </View>
+            <View style={{ flex: 0.4 }} />
             {np.live ? (
               <View style={s.onair}><View style={s.onairDot} /><Text style={s.onairTxt}>EN VIVO</Text></View>
             ) : (
-              <Text style={s.label}>AHORA SUENA</Text>
+              <Text style={s.label}>{online === false ? "SIN SEÑAL" : "AHORA SUENA"}</Text>
             )}
-            <Text style={s.npTitle}>{np.title}</Text>
-            <Text style={s.npArtist}>{np.artist}</Text>
-            <View style={s.chips}>
-              {chips.map((ch, i) => (
-                <View key={i} style={s.chip}>
-                  <Text style={[s.chipTxt, ch.hot && { color: T.amber, fontFamily: "Outfit_600SemiBold" }]}>{ch.txt}</Text>
-                </View>
-              ))}
-            </View>
+            <Animated.View style={[s.npFila, { opacity: npOpacidad }]}>
+              <Text style={[s.npTitle, { flexShrink: 1 }]}>{npVisto.title}</Text>
+              {cancionReal && (
+                <Pressable
+                  onPress={() => alternarFavorita(np.title, np.artist)}
+                  hitSlop={10}
+                  style={[s.corazon, fav && { backgroundColor: T.amber }]}
+                  accessibilityLabel={fav ? "Quitar de mis favoritas" : "Guardar en mis favoritas"}
+                >
+                  <Ionicons name={fav ? "heart" : "heart-outline"} size={17} color={fav ? T.dark : T.amber} />
+                </Pressable>
+              )}
+            </Animated.View>
+            <Animated.Text style={[s.npArtist, { opacity: npOpacidad }]}>{npVisto.artist}</Animated.Text>
+            {tv.conectado && (
+              <View style={s.tvFila}>
+                <Ionicons name="tv-outline" size={15} color={T.amber} />
+                <Text style={s.tvTxt}>Sonando en {tv.nombre || "otro dispositivo"}</Text>
+              </View>
+            )}
             <View style={s.wave}>
               {Array.from({ length: 23 }, (_, i) => (
                 <WaveBar
@@ -759,10 +902,15 @@ function Root() {
                 />
               ))}
             </View>
+            <View style={{ height: 6 }} />
+           </View>
+            <View style={{ alignSelf: "stretch" }} onLayout={(e) => setAltoCintillo(e.nativeEvent.layout.height)}>
+              <Patrocinio />
+            </View>
           </View>
         )}
 
-        {tab === "pedir" && <Pedir />}
+        {tab === "pedir" && <Pedir inicial={pedidoInicial} onInicialUsado={() => setPedidoInicial("")} />}
 
         {tab === "programa" && (
           <View style={s.screen}>
@@ -806,26 +954,9 @@ function Root() {
           </View>
         )}
 
-        {tab === "mas" && <Mas themeKey={themeKey} setThemeKey={setThemeKey} />}
+        {tab === "mas" && <Mas themeKey={themeKey} setThemeKey={setThemeKey} irAPedir={irAPedir} tv={tv} />}
       </ScrollView>
 
-      {/* MINI PLAYER */}
-      {tab !== "radio" && (
-        <View style={[s.mini, { bottom: 92 + insets.bottom }]}>
-          {np.art ? (
-            <Image source={{ uri: np.art }} style={s.miniArtImg} />
-          ) : (
-            <View style={s.miniArt}><Text style={s.miniK}>K</Text></View>
-          )}
-          <View style={s.flex}>
-            <Text style={s.miniT} numberOfLines={1}>{np.title}</Text>
-            <Text style={s.miniA} numberOfLines={1}>{np.artist}</Text>
-          </View>
-          <Pressable onPress={toggle} style={s.miniBtn}>
-            <Ionicons name={playing ? "pause" : "play"} size={20} color={T.dark} style={!playing && { marginLeft: 2 }} />
-          </Pressable>
-        </View>
-      )}
 
       {/* TAB BAR PILDORA */}
       <View style={[s.tabwrap, { paddingBottom: insets.bottom + 10 }]}>
@@ -854,16 +985,101 @@ function normReq(t) {
   return m && m[2] ? "pon " + m[2].trim() : t.trim();
 }
 
-function Pedir() {
+// Cintillo de patrocinio: lo maneja patrocinio.json en el servidor (sin hornear).
+// Vista = la primera vez que cada patrocinador se muestra en esta sesion de la app.
+// La ronda va por reloj (igual para todos): quien abre la app ve el turno que corre en
+// ese momento. "Anunciate" (vacio) es un turno mas cuando hay patrocinadores.
+const patroVistos = new Set();
+function patroMetrica(id, ev) {
+  fetch(BASE + "/api/patrocinio", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id, ev, p: "app" }),
+  }).catch(() => {});
+}
+
+function Patrocinio() {
+  const { T, s } = useTheme();
+  const [cfg, setCfg] = useState(null);
+  const [, setTic] = useState(0);
+  useEffect(() => {
+    // La version viaja para que el servidor pueda mostrar avisos solo a quien
+    // esta atrasado ("Hay una version nueva").
+    const cargar = () =>
+      fetch(BASE + "/patrocinio.json?v=" + encodeURIComponent(APP_VER) + "&p=" + Platform.OS + "&t=" + Date.now())
+        .then((r) => r.json())
+        .then((d) => { if (d && d.activo) setCfg(d); })
+        .catch(() => {});
+    cargar();
+    // Un anunciante nuevo sale al volver a la app, sin tener que cerrarla.
+    const app = AppState.addEventListener("change", (st) => { if (st === "active") cargar(); });
+    return () => app.remove();
+  }, []);
+  const turnos = [...((cfg && cfg.patrocinadores) || []), null];
+  const rotarMs = Math.max(8, (cfg && cfg.rotar_s) || 20) * 1000;
+  useEffect(() => {
+    if (turnos.length < 2) return;
+    let cada = null;
+    const primero = setTimeout(() => {
+      setTic((n) => n + 1);
+      cada = setInterval(() => setTic((n) => n + 1), rotarMs);
+    }, rotarMs - (Date.now() % rotarMs) + 50);
+    return () => { clearTimeout(primero); if (cada) clearInterval(cada); };
+  }, [cfg]);
+  const x = turnos[Math.floor(Date.now() / rotarMs) % turnos.length];
+  const id = x ? x.id : "vacio";
+  const link = x ? x.link : cfg && cfg.vacio && cfg.vacio.link;
+  useEffect(() => {
+    if (!cfg || patroVistos.has(id)) return;
+    patroVistos.add(id);
+    patroMetrica(id, "vista");
+  }, [cfg, id]);
+  if (!cfg || !/^https:\/\//.test(link || "")) return null;
+  const abrir = () => {
+    patroMetrica(id, "toque");
+    Linking.openURL(link).catch(() => {});
+  };
+  return (
+    <Pressable onPress={abrir} style={s.patro}>
+      {x && x.logo ? (
+        <Image source={{ uri: x.logo }} style={s.patroLogo} />
+      ) : (
+        <View style={[s.patroLogo, { backgroundColor: T.amber }]}>
+          <Text style={s.patroLetra}>{x ? (x.nombre || "?").charAt(0) : "K"}</Text>
+        </View>
+      )}
+      {x ? (
+        <View style={s.flex}>
+          <View style={s.patroFila}>
+            <Text style={s.patroNombre} numberOfLines={1}>{x.nombre}</Text>
+            <Text style={s.patroEt}>Patrocinio</Text>
+          </View>
+          <Text style={s.patroOferta} numberOfLines={1}>{x.texto}</Text>
+        </View>
+      ) : (
+        <Text style={[s.patroTxt, s.flex]} numberOfLines={1}>
+          {`${cfg.vacio.texto || "Tu negocio aquí"} · `}
+          <Text style={{ color: T.amber }}>{cfg.vacio.cta || "Anúnciate"}</Text>
+        </Text>
+      )}
+    </Pressable>
+  );
+}
+
+function Pedir({ inicial, onInicialUsado }) {
   const { T, s } = useTheme();
   const [name, setName] = useState("");
-  const [text, setText] = useState("");
+  const [text, setText] = useState(inicial || "");
+  useEffect(() => {
+    if (inicial) onInicialUsado();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [ack, setAck] = useState(null);
   const [left, setLeft] = useState(0);
 
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const [rec, setRec] = useState("idle"); // idle | rec | done | sending
   const [dediAck, setDediAck] = useState(null);
+  const dedi = useDedicatoria();
   const recTimer = useRef(null);
   const previewRef = useRef(null);
 
@@ -872,9 +1088,13 @@ function Pedir() {
   // tiene que interpretar nada.
   const [sugs, setSugs] = useState([]);
   const sugTimer = useRef(null);
+  // Texto exacto de la cancion escogida de la biblioteca (buscador o Mis
+  // favoritas). Si el oyente lo edita, deja de contar como escogida.
+  const [elegida, setElegida] = useState(inicial || "");
 
   function onSongText(t) {
     setText(t);
+    if (t !== elegida) setElegida("");
     clearTimeout(sugTimer.current);
     if (t.trim().length < 2) { setSugs([]); return; }
     sugTimer.current = setTimeout(() => {
@@ -886,7 +1106,9 @@ function Pedir() {
   }
 
   function pickSug(sg) {
-    setText(sg.title + " de " + sg.artist);
+    const t = sg.title + " de " + sg.artist;
+    setText(t);
+    setElegida(t);
     setSugs([]);
   }
 
@@ -979,7 +1201,7 @@ function Pedir() {
   function playPreview() {
     try {
       // Pausa la radio mientras suena el preview y la reanuda al terminar.
-      const radioSonaba = !!player.playing;
+      const radioSonaba = estaSonando();
       stopStream();
       if (previewRef.current) previewRef.current.release();
       const p = createAudioPlayer(recorder.uri);
@@ -998,6 +1220,20 @@ function Pedir() {
   async function sendDedi() {
     if (!recorder.uri) return;
     setRec("sending");
+    // Con cancion se paga primero; si la moderacion la rechaza, la compra
+    // queda guardada y la siguiente grabacion no se vuelve a cobrar. Si la
+    // tienda la cancelo o ya se uso ("invalida"), se suelta para pagar otra.
+    const song = normReq(text.trim());
+    let compra = null;
+    if (song && dedi.disponible) {
+      setDediAck({ msg: dedi.pendiente ? "Usando tu dedicatoria ya pagada…" : "Abriendo el pago…", color: T.muted });
+      compra = await dedi.comprar();
+      if (!compra) {
+        setDediAck({ msg: "No se completó el pago. Tu grabación sigue lista.", color: T.amber });
+        setRec("done");
+        return;
+      }
+    }
     setDediAck({ msg: "Revisando tu dedicatoria…", color: T.muted });
     try {
       const b64 = await FileSystem.readAsStringAsync(recorder.uri, { encoding: FileSystem.EncodingType.Base64 });
@@ -1007,9 +1243,11 @@ function Pedir() {
       const r = await fetch(BASE + "/api/dedi", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: who, song: normReq(text.trim()), audio: b64, ext: ext }),
+        body: JSON.stringify({ name: who, song: song, audio: b64, ext: ext,
+          ...(compra ? { compra: { plataforma: Platform.OS, token: compra.purchaseToken } } : {}) }),
       });
       const d = await r.json();
+      if (compra && d && (d.compra === "usada" || d.compra === "invalida")) dedi.cerrar(compra);
       if (d && d.status === "ok") {
         setDediAck({ msg: d.message || "¡Tu dedicatoria va al aire! 🎙", color: T.teal });
         setRec("idle");
@@ -1043,19 +1281,63 @@ function Pedir() {
   const hasVoice = rec === "done" || rec === "sending";
   // Bloqueado mientras GRABA (rec) y mientras ENVIA (sending): solo se envia
   // en reposo o con la grabacion ya terminada.
-  const canSend = (rec === "idle" || rec === "done") && (text.trim().length > 0 || hasVoice);
+  const conCancion = hasVoice && text.trim().length > 0 && dedi.disponible;
+  const pagaCancion = conCancion && !!elegida && text === elegida;
+  const faltaElegir = conCancion && !pagaCancion;
+  const canSend = (rec === "idle" || rec === "done") && (text.trim().length > 0 || hasVoice) && !faltaElegir;
 
   return (
     <View style={s.screen}>
       <Text style={s.kickerBig}>
-        DEDICA CON <Text style={{ color: T.amber }}>TU VOZ</Text>
+        PIDE TU <Text style={{ color: T.amber }}>CANCIÓN</Text>
+      </Text>
+      <Text style={s.dediIntro}>Búscala y pídela gratis.</Text>
+
+      {/* CANCION + NOMBRE */}
+      <View style={[s.card, { marginTop: 14 }]}>
+        <Text style={s.cardQ}>¿Qué canción quieres?</Text>
+        <TextInput
+          style={s.input}
+          placeholder="Ej: una bachata de Romeo Santos"
+          placeholderTextColor={T.muted}
+          value={text}
+          onChangeText={onSongText}
+          maxLength={120}
+        />
+        {sugs.length > 0 && (
+          <View style={s.sugBox}>
+            {sugs.map((sg, i) => (
+              <Pressable key={i} onPress={() => pickSug(sg)} style={[s.sugRow, i === sugs.length - 1 && { borderBottomWidth: 0 }]}>
+                <Ionicons name="musical-note" size={13} color={T.amber} />
+                <Text style={s.sugT} numberOfLines={1}>{sg.title}</Text>
+                <Text style={s.sugA} numberOfLines={1}> · {sg.artist}</Text>
+              </Pressable>
+            ))}
+            <Text style={s.sugHint}>En la biblioteca: toca una para pedirla exacta</Text>
+          </View>
+        )}
+        {faltaElegir && sugs.length === 0 && (
+          <Text style={s.sugHint}>Para dedicarla con tu voz, escoge tu canción de la lista del buscador.</Text>
+        )}
+        <TextInput
+          style={s.input}
+          placeholder="Tu nombre (para que el DJ te salude)"
+          placeholderTextColor={T.muted}
+          value={name}
+          onChangeText={setName}
+          maxLength={24}
+        />
+      </View>
+
+      {/* VOZ (OPCIONAL) */}
+      <Text style={[s.kickerBig, { marginTop: 14 }]}>
+        DEDÍCALA CON <Text style={{ color: T.amber }}>TU VOZ</Text>
       </Text>
       <Text style={s.dediIntro}>
-        Graba un saludo de hasta 15 segundos: suena al aire justo cuando arranque
-        tu canción. O pide tu canción sin voz, como siempre.
+        {dedi.disponible
+          ? `Opcional. Graba un saludo de hasta 15 segundos y suena sobre la entrada de tu canción, por ${dedi.precio}.`
+          : "Opcional. Graba un saludo de hasta 15 segundos y suena justo cuando arranque tu canción."}
       </Text>
-
-      {/* MIC GRANDE */}
       <View style={s.dediZone}>
         {rec === "idle" && (
           <Pressable onPress={startRec} style={s.bigMicWrap}>
@@ -1095,62 +1377,50 @@ function Pedir() {
         {rec === "rec" && <Text style={[s.dediHint, { color: T.red }]}>GRABANDO… TOCA PARA PARAR</Text>}
       </View>
 
-      {/* CANCION + NOMBRE */}
-      <View style={s.card}>
-        <Text style={s.cardQ}>¿Y qué canción va con tu saludo?</Text>
-        <TextInput
-          style={s.input}
-          placeholder="Ej: una bachata de Romeo Santos"
-          placeholderTextColor={T.muted}
-          value={text}
-          onChangeText={onSongText}
-          maxLength={120}
-        />
-        {sugs.length > 0 && (
-          <View style={s.sugBox}>
-            {sugs.map((sg, i) => (
-              <Pressable key={i} onPress={() => pickSug(sg)} style={[s.sugRow, i === sugs.length - 1 && { borderBottomWidth: 0 }]}>
-                <Ionicons name="musical-note" size={13} color={T.amber} />
-                <Text style={s.sugT} numberOfLines={1}>{sg.title}</Text>
-                <Text style={s.sugA} numberOfLines={1}> · {sg.artist}</Text>
-              </Pressable>
-            ))}
-            <Text style={s.sugHint}>En la biblioteca: toca una para pedirla exacta</Text>
-          </View>
-        )}
-        <TextInput
-          style={s.input}
-          placeholder="Tu nombre (para que el DJ te salude)"
-          placeholderTextColor={T.muted}
-          value={name}
-          onChangeText={setName}
-          maxLength={24}
-        />
-      </View>
-
       <Pressable onPress={sendAll} disabled={!canSend} style={[s.sendWrap, !canSend && { opacity: 0.5 }]}>
         <LinearGradient colors={T.sendGrad} style={s.sendBtn}>
           <Ionicons name="send" size={18} color={T.dark} />
           <Text style={s.sendTxt}>
             {rec === "sending"
               ? "Enviando…"
-              : hasVoice
-                ? (text.trim() ? "Enviar dedicatoria y canción" : "Enviar mi dedicatoria")
-                : "Enviar al DJ"}
+              : pagaCancion
+                ? (dedi.pendiente ? "Enviar dedicatoria (ya pagada)" : `Dedicar con canción · ${dedi.precio}`)
+                : hasVoice
+                  ? (text.trim() ? "Enviar dedicatoria y canción" : "Enviar mi dedicatoria")
+                  : "Enviar al DJ"}
           </Text>
         </LinearGradient>
       </Pressable>
+      {pagaCancion && rec === "done" && (
+        <Text style={s.dediFoot}>
+          Tu voz suena sobre la entrada de tu canción en los próximos minutos. Si tu audio no pasa
+          la revisión, lo regrabas sin pagar de nuevo.
+        </Text>
+      )}
       {ack && <Text style={[s.ack, { color: ack.color }]}>{ack.msg}</Text>}
       {dediAck && <Text style={[s.ack, { color: dediAck.color }]}>{dediAck.msg}</Text>}
-      <Text style={s.dediFoot}>Moderado automáticamente · un saludo cada 10 min</Text>
+      <Text style={s.dediFoot}>
+        {dedi.disponible ? "Moderado automáticamente · saludo gratis cada 10 min" : "Moderado automáticamente · un saludo cada 10 min"}
+      </Text>
     </View>
   );
 }
 
-function Mas({ themeKey, setThemeKey }) {
+function FilaMenu({ icono, texto, extra, onPress, ultimo, color }) {
   const { T, s } = useTheme();
-  const [contact, setContact] = useState("");
-  const [ack, setAck] = useState("");
+  return (
+    <Pressable onPress={onPress} style={[s.filaMenu, ultimo && { borderBottomWidth: 0 }]}>
+      <Ionicons name={icono} size={19} color={color || T.amber} />
+      <Text style={s.filaMenuTxt}>{texto}</Text>
+      {!!extra && <Text style={s.filaMenuExtra}>{extra}</Text>}
+      <Ionicons name="chevron-forward" size={17} color={T.muted} />
+    </Pressable>
+  );
+}
+
+
+function Mas({ themeKey, setThemeKey, irAPedir, tv }) {
+  const { T, s } = useTheme();
   // Redes sociales desde el servidor (redes.json): agregar o cambiar una red
   // no requiere actualizar la app.
   const [redes, setRedes] = useState([]);
@@ -1159,6 +1429,9 @@ function Mas({ themeKey, setThemeKey }) {
   // las tarjetas no aparecen. Cero rebuilds para prenderlas o cambiarlas.
   const [voz, setVoz] = useState(null);
   const [apoya, setApoya] = useState(null);
+  const [vista, setVista] = useState(null);
+  const favs = useFavoritas();
+  const airplay = useAirPlay();
   useEffect(() => {
     const t = Date.now();
     fetch(BASE + "/redes.json?t=" + t)
@@ -1171,7 +1444,7 @@ function Mas({ themeKey, setThemeKey }) {
       .catch(() => {});
     fetch(BASE + "/apoya.json?t=" + t)
       .then((r) => r.json())
-      .then((d) => { if (d && d.activo && d.url) setApoya(d); })
+      .then((d) => { if (d && d.activo && d.url && Platform.OS !== "android") setApoya(d); })
       .catch(() => {});
   }, []);
   function abrirVoz() {
@@ -1190,116 +1463,171 @@ function Mas({ themeKey, setThemeKey }) {
         "📲 Escúchala gratis: https://kulturaradio.com/app",
     }).catch(() => {});
   }
-  function sendAd() {
-    const v = contact.trim();
-    if (!v) return;
-    Linking.openURL(
-      "mailto:hola@kulturaradio.com?subject=" + encodeURIComponent("Anunciante - Kultura Radio") +
-      "&body=" + encodeURIComponent("Quiero anunciarme en Kultura Radio.\n\nContacto: " + v)
-    ).catch(() => {});
-    setAck("¡Gracias! Se abre tu correo para enviarnos los datos.");
+  function compartirFavoritas() {
+    Share.share({
+      message:
+        "🎶 Mis favoritas de Kultura Radio:\n" +
+        favs.slice(0, 30).map((x) => "• " + x.title + " · " + x.artist).join("\n") +
+        "\n\n📲 Escúchala gratis: https://kulturaradio.com/app",
+    }).catch(() => {});
   }
-  return (
-    <View style={s.screen}>
-      <Text style={s.kicker}>TEMA DE LA APP</Text>
-      <View style={[s.card, { paddingVertical: 14 }]}>
-        <View style={s.themeRow}>
-          {Object.entries(THEMES).map(([k, t]) => (
-            <Pressable key={k} onPress={() => setThemeKey(k)} style={s.themeItem}>
-              <View style={[s.themeSwatch, themeKey === k && { borderColor: T.amber }]}>
-                <LinearGradient colors={[t.amber, t.terra]} style={s.flex} />
-              </View>
-              <Text style={[s.themeName, themeKey === k && { color: T.amber }]}>{t.name}</Text>
-            </Pressable>
-          ))}
-        </View>
-      </View>
+  function reportarProblema() {
+    const cuerpo =
+      "Cuéntanos qué pasó:\n\n\n" +
+      "---\nApp " + APP_VER + " · motor " + motorActual() + " · sesión " + (sesionActual() || "?") +
+      " · " + (Platform.OS === "ios" ? "iOS " : "Android ") + Platform.Version;
+    Linking.openURL(
+      "mailto:hola@kulturaradio.com?subject=" + encodeURIComponent("Problema con la app Kultura") +
+      "&body=" + encodeURIComponent(cuerpo)
+    ).catch(() => {});
+  }
+  const volver = (
+    <Pressable onPress={() => setVista(null)} style={s.volver} hitSlop={8}>
+      <Ionicons name="chevron-back" size={18} color={T.amber} />
+      <Text style={s.volverTxt}>Más</Text>
+    </Pressable>
+  );
 
-      <Text style={s.kicker}>ANÚNCIATE CON NOSOTROS</Text>
-      <View style={s.card}>
-        <Text style={s.cardH}>Tu negocio en la radio que nos une</Text>
-        <Text style={s.cardP}>Llega a toda la comunidad latina del Triangle.</Text>
-        <TextInput
-          style={s.input}
-          placeholder="Nombre y teléfono / negocio"
-          placeholderTextColor={T.muted}
-          value={contact}
-          onChangeText={setContact}
-          maxLength={120}
-        />
-        <Pressable onPress={sendAd} style={s.sendWrap}>
-          <LinearGradient colors={T.sendGrad} style={s.sendBtn}>
-            <Text style={s.sendTxt}>Pedir info</Text>
-          </LinearGradient>
-        </Pressable>
-        {!!ack && <Text style={[s.ack, { color: T.teal }]}>{ack}</Text>}
-      </View>
-
-      {voz && (
-        <>
-          <Text style={s.kicker}>TU VOZ EN KULTURA</Text>
+  if (vista === "favoritas") {
+    return (
+      <View style={s.screen}>
+        {volver}
+        <Text style={s.kicker}>TE GUSTARON EN KULTURA</Text>
+        {favs.length === 0 ? (
           <View style={s.card}>
-            <Text style={s.cardH}>Tu voz también es parte de Kultura</Text>
-            <Text style={s.cardP}>{voz.sub || "Comparte tus historias, tradiciones y experiencias con nuestra comunidad"}</Text>
-            <Pressable onPress={abrirVoz} style={s.sendWrap}>
+            <Text style={s.cardP}>Toca el ♡ junto a la canción que está sonando y la guardas aquí.</Text>
+          </View>
+        ) : (
+          <>
+            <Text style={[s.cardP, { marginBottom: 10 }]}>Toca una para pedírsela al DJ.</Text>
+            <View style={[s.card, { paddingVertical: 4 }]}>
+              {favs.map((x, i) => (
+                <View key={x.title + "|" + x.artist} style={[s.row, i === favs.length - 1 && { borderBottomWidth: 0 }]}>
+                  <Pressable style={s.flex} onPress={() => irAPedir(x.title + " de " + x.artist)}>
+                    <Text style={s.rowT} numberOfLines={1}>{x.title}</Text>
+                    <Text style={s.rowA} numberOfLines={1}>{x.artist} · Pídesela al DJ</Text>
+                  </Pressable>
+                  <Pressable onPress={() => alternarFavorita(x.title, x.artist)} hitSlop={10} accessibilityLabel="Quitar de mis favoritas">
+                    <Ionicons name="heart" size={18} color={T.amber} />
+                  </Pressable>
+                </View>
+              ))}
+            </View>
+            <Pressable onPress={compartirFavoritas} style={s.sendWrap}>
               <LinearGradient colors={T.sendGrad} style={[s.sendBtn, { flexDirection: "row", gap: 8 }]}>
-                <Ionicons name="logo-whatsapp" size={18} color={T.dark} />
-                <Text style={s.sendTxt}>{voz.boton || "Tu voz en Kultura"}</Text>
+                <Ionicons name="share-social" size={17} color={T.dark} />
+                <Text style={s.sendTxt}>Compartir mi lista</Text>
               </LinearGradient>
             </Pressable>
-          </View>
-        </>
-      )}
+          </>
+        )}
+      </View>
+    );
+  }
 
-      {redes.length > 0 && (
-        <>
-          <Text style={s.kicker}>SÍGUENOS</Text>
-          <View style={s.card}>
-          <View style={{ flexDirection: "row", justifyContent: "space-around" }}>
-            {redes.map((r) => (
-              <Pressable key={r.id} onPress={() => Linking.openURL(r.url).catch(() => {})} style={{ alignItems: "center", gap: 5 }}>
-                <View style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: T.surface2, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: T.faint }}>
-                  <Ionicons name={"logo-" + r.id} size={22} color={T.amber} />
+  if (vista === "temas") {
+    return (
+      <View style={s.screen}>
+        {volver}
+        <Text style={s.kicker}>TEMA DE LA APP</Text>
+        <View style={[s.card, { paddingVertical: 14 }]}>
+          <View style={s.themeRow}>
+            {Object.entries(THEMES).map(([k, t]) => (
+              <Pressable key={k} onPress={() => setThemeKey(k)} style={s.themeItem}>
+                <View style={[s.themeSwatch, themeKey === k && { borderColor: T.amber }]}>
+                  <LinearGradient colors={[t.amber, t.terra]} style={s.flex} />
                 </View>
-                <Text style={{ fontFamily: "Outfit_400Regular", fontSize: 10.5, color: T.muted }}>{r.nombre}</Text>
+                <Text style={[s.themeName, themeKey === k && { color: T.amber }]}>{t.name}</Text>
               </Pressable>
             ))}
           </View>
-          </View>
-        </>
-      )}
+        </View>
+      </View>
+    );
+  }
 
-      <Text style={s.kicker}>COMPARTE</Text>
-      <View style={s.card}>
-        <Pressable onPress={compartir} style={s.sendWrap}>
-          <LinearGradient colors={T.sendGrad} style={s.sendBtn}>
-            <Text style={s.sendTxt}>Comparte Kultura</Text>
-          </LinearGradient>
-        </Pressable>
+  if (vista === "siguenos") {
+    return (
+      <View style={s.screen}>
+        {volver}
+        <Text style={s.kicker}>SÍGUENOS</Text>
+        <View style={[s.card, { paddingVertical: 4 }]}>
+          {redes.map((r, i) => (
+            <FilaMenu key={r.id} icono={"logo-" + r.id} texto={r.nombre}
+              onPress={() => Linking.openURL(r.url).catch(() => {})} ultimo={i === redes.length - 1} />
+          ))}
+        </View>
+      </View>
+    );
+  }
+
+  if (vista === "ayuda") {
+    return (
+      <View style={s.screen}>
+        {volver}
+        <Text style={s.kicker}>AYUDA Y CONTACTO</Text>
+        <View style={[s.card, { paddingVertical: 4 }]}>
+          <FilaMenu
+            icono="mail-outline"
+            texto="hola@kulturaradio.com"
+            onPress={() => Linking.openURL("mailto:hola@kulturaradio.com").catch(() => {})}
+          />
+          <FilaMenu icono="bug-outline" texto="Reportar un problema" onPress={reportarProblema} ultimo />
+        </View>
+      </View>
+    );
+  }
+
+  const hayTV = tv.hay || tv.conectado || airplay.hay;
+  // La fila siempre esta (apagada sin aparato cerca) para que el oyente sepa
+  // que existe: Chromecast en Android, AirPlay en iPhone.
+  const filaTV = true;
+  const sinTV = () =>
+    Alert.alert(
+      "No hay dispositivos cerca",
+      Platform.OS === "ios"
+        ? "Enciende tu Apple TV, tu HomePod o tu televisor o bocina compatible con AirPlay, y revisa que esté en el mismo Wi-Fi que tu teléfono. Cuando lo encontremos, esta opción se activa sola.\n\nSi tu bocina es Bluetooth, conéctala desde el Bluetooth de tu teléfono y la radio sonará por ahí."
+        : "Enciende tu Chromecast, tu televisor con Google TV o tu bocina Nest, y revisa que esté en el mismo Wi-Fi que tu teléfono. Cuando lo encontremos, esta opción se activa sola.\n\nSi tu bocina es Bluetooth, conéctala desde el Bluetooth de tu teléfono y la radio sonará por ahí."
+    );
+  return (
+    <View style={s.screen}>
+      <Text style={s.kicker}>TU RADIO</Text>
+      <View style={[s.card, { paddingVertical: 2 }]}>
+        <FilaMenu icono="heart-outline" texto="Mis favoritas" extra={favs.length ? String(favs.length) : ""} onPress={() => setVista("favoritas")} />
+        <FilaMenu icono="color-palette-outline" texto="Temas" extra={THEMES[themeKey] ? THEMES[themeKey].name : ""} onPress={() => setVista("temas")} ultimo={!filaTV} />
+        {filaTV && (
+          <View style={!hayTV && { opacity: 0.45 }}>
+            <FilaMenu icono="tv-outline" texto="Escuchar en otro dispositivo"
+              extra={tv.nombre || airplay.nombre || (hayTV ? "" : "Ninguno cerca")}
+              onPress={hayTV ? elegirTV : sinTV} ultimo />
+            {hayTV && <AirPlayToque />}
+          </View>
+        )}
       </View>
 
-      {apoya && (
-        <>
-          <Text style={s.kicker}>APOYA A KULTURA</Text>
-          <View style={s.card}>
-            <Text style={s.cardH}>{apoya.titulo || "Mantén viva la radio que nos une"}</Text>
-            <Text style={s.cardP}>{apoya.sub || "Tu aporte, del tamaño que quieras, ayuda a que Kultura siga sonando."}</Text>
-            <Pressable onPress={() => Linking.openURL(apoya.url).catch(() => {})} style={s.sendWrap}>
-              <LinearGradient colors={T.playGrad} style={[s.sendBtn, { flexDirection: "row", gap: 8 }]}>
-                <Ionicons name="heart" size={18} color={T.dark} />
-                <Text style={s.sendTxt}>{apoya.boton || "Apoya a Kultura"}</Text>
-              </LinearGradient>
-            </Pressable>
-          </View>
-        </>
-      )}
+      <Text style={s.kicker}>KULTURA</Text>
+      <View style={[s.card, { paddingVertical: 2 }]}>
+        {voz && <FilaMenu icono="mic-outline" texto="Tu voz en Kultura" onPress={abrirVoz} />}
+        <FilaMenu icono="megaphone-outline" texto="Anúnciate con nosotros" onPress={() => Linking.openURL(BASE + "/anunciate").catch(() => {})} />
+        {redes.length > 0 && <FilaMenu icono="people-outline" texto="Síguenos" onPress={() => setVista("siguenos")} />}
+        <FilaMenu icono="share-social-outline" texto="Comparte Kultura" onPress={compartir} />
+        {apoya && (
+          <FilaMenu icono="heart" color={T.red || "#FF1744"} texto="Apoya a Kultura" onPress={() => Linking.openURL(apoya.url).catch(() => {})} />
+        )}
+        <FilaMenu icono="help-circle-outline" texto="Ayuda y contacto" onPress={() => setVista("ayuda")} ultimo />
+      </View>
 
       <View style={s.mission}>
         <Text style={s.missionP}>"Música, cultura y comunidad: la voz de todos los latinos del Triangle."</Text>
         <Text style={s.missionS}>KULTURA RADIO · RALEIGH, NC · APP {APP_VER}</Text>
-        <Pressable onPress={() => Linking.openURL(BASE + "/privacidad").catch(() => {})} hitSlop={10}>
-          <Text style={[s.missionS, { marginTop: 10, textDecorationLine: "underline" }]}>Política de privacidad</Text>
-        </Pressable>
+        <View style={{ flexDirection: "row", gap: 14, marginTop: 10 }}>
+          <Pressable onPress={() => Linking.openURL(BASE + "/privacidad").catch(() => {})} hitSlop={10}>
+            <Text style={[s.missionS, { textDecorationLine: "underline" }]}>Política de privacidad</Text>
+          </Pressable>
+          <Pressable onPress={() => Linking.openURL(BASE + "/terminos").catch(() => {})} hitSlop={10}>
+            <Text style={[s.missionS, { textDecorationLine: "underline" }]}>Términos</Text>
+          </Pressable>
+        </View>
       </View>
     </View>
   );
@@ -1313,29 +1641,18 @@ const makeStyles = (T) => StyleSheet.create({
     flexDirection: "row", alignItems: "center", gap: 10,
     paddingHorizontal: 18, paddingVertical: 10,
   },
-  mark: {
-    width: 34, height: 34, borderRadius: 10, backgroundColor: T.terra,
-    alignItems: "center", justifyContent: "center",
-    shadowColor: T.terra, shadowOpacity: 0.45, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 6,
-  },
-  markK: { fontFamily: "Fraunces_700Bold", fontSize: 21, color: T.cream, marginTop: -2 },
+  // La K del logo (assets/logo-k.png, 263x243): igual en todos los temas.
+  markLogo: { width: 37, height: 34 },
   brandH: { fontFamily: "Fraunces_600SemiBold", fontSize: 16, color: T.cream },
   brandP: { fontFamily: "Outfit_400Regular", fontSize: 8.5, color: T.amber, letterSpacing: 2.4, marginTop: 3 },
   topRight: { marginLeft: "auto", flexDirection: "row", alignItems: "center", gap: 9 },
   moonBtn: { flexDirection: "row", alignItems: "center", gap: 3, padding: 4 },
   moonTxt: { fontFamily: "Outfit_600SemiBold", fontSize: 11, color: T.amber },
-  livePill: {
-    flexDirection: "row", alignItems: "center", gap: 6,
-    backgroundColor: T.teal + "29", borderWidth: 1, borderColor: T.teal + "59",
-    borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5,
-  },
-  livePillOff: { backgroundColor: "rgba(140,140,150,0.14)", borderColor: "rgba(160,160,170,0.35)" },
-  livePillTxt: { fontFamily: "Outfit_400Regular", fontSize: 8.5, letterSpacing: 1.6, color: T.cream },
-  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: "#6b6258" },
-  dotOn: { backgroundColor: T.teal },
-  ver: { fontFamily: "Outfit_400Regular", fontSize: 9, color: T.muted, opacity: 0.6 },
+  apoyaBtn: { flexDirection: "row", alignItems: "center", gap: 5, borderWidth: 1, borderColor: T.amber, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 },
+  apoyaTxt: { fontFamily: "Outfit_600SemiBold", fontSize: 12, color: T.amber },
 
-  hero: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 22, paddingTop: 14 },
+  hero: { flex: 1, alignItems: "center", paddingHorizontal: 22, paddingTop: 14 },
+  heroCentro: { flex: 1, alignItems: "center", justifyContent: "center", alignSelf: "stretch" },
   halo: { width: 236, height: 236, alignItems: "center", justifyContent: "center", marginBottom: 24 },
   play: {
     position: "absolute", bottom: -4, right: 2, width: 76, height: 76, borderRadius: 38,
@@ -1351,14 +1668,27 @@ const makeStyles = (T) => StyleSheet.create({
   onairTxt: { fontFamily: "Outfit_600SemiBold", fontSize: 11, color: "#fff", letterSpacing: 1.5 },
   npTitle: { fontFamily: "Fraunces_600SemiBold", fontSize: 27, color: T.cream, textAlign: "center", lineHeight: 32 },
   npArtist: { fontFamily: "Outfit_400Regular", fontSize: 15, color: T.amber, textAlign: "center", marginTop: 6 },
-  chips: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 8, marginTop: 15 },
-  chip: {
-    backgroundColor: T.surface + "DD", borderWidth: 1, borderColor: T.faint,
-    borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6,
-  },
-  chipTxt: { fontFamily: "Outfit_400Regular", fontSize: 10.5, color: T.cream, letterSpacing: 0.4 },
-  wave: { flexDirection: "row", alignItems: "flex-end", gap: 3, height: 46, marginTop: 22 },
-  waveBar: { width: 3.5, height: 46, borderRadius: 2, backgroundColor: T.amber, opacity: 0.9 },
+  tvFila: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 10 },
+  tvTxt: { fontFamily: "Outfit_500Medium", fontSize: 12.5, color: T.amber },
+  npFila: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, alignSelf: "stretch" },
+  corazon: { width: 32, height: 32, borderRadius: 16, borderWidth: 1, borderColor: T.amber, alignItems: "center", justifyContent: "center" },
+  temp: { fontFamily: "Outfit_500Medium", fontSize: 12.5, color: T.cream },
+  filaMenu: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: T.faint },
+  filaMenuTxt: { flex: 1, fontFamily: "Outfit_500Medium", fontSize: 15, color: T.cream },
+  filaMenuExtra: { fontFamily: "Outfit_400Regular", fontSize: 13, color: T.muted },
+  volver: { flexDirection: "row", alignItems: "center", gap: 4, marginBottom: 12, alignSelf: "flex-start" },
+  volverTxt: { fontFamily: "Outfit_500Medium", fontSize: 15, color: T.amber },
+  wave: { flexDirection: "row", alignItems: "flex-end", gap: 3, height: 60, marginTop: 22 },
+  patro: { flexDirection: "row", alignItems: "center", gap: 9, marginTop: 14, marginHorizontal: 10,
+    alignSelf: "stretch", backgroundColor: T.faint, borderRadius: 14, paddingVertical: 8, paddingHorizontal: 12 },
+  patroLogo: { width: 30, height: 30, borderRadius: 7, alignItems: "center", justifyContent: "center" },
+  patroLetra: { fontFamily: "Outfit_600SemiBold", fontSize: 14, color: T.dark },
+  patroFila: { flexDirection: "row", alignItems: "baseline", gap: 6 },
+  patroNombre: { flex: 1, fontFamily: "Outfit_600SemiBold", fontSize: 13, color: T.cream },
+  patroTxt: { fontFamily: "Outfit_400Regular", fontSize: 12, color: T.cream },
+  patroOferta: { fontFamily: "Outfit_400Regular", fontSize: 12, color: T.cream, opacity: 0.8, marginTop: 1 },
+  patroEt: { fontFamily: "Outfit_400Regular", fontSize: 11, color: T.muted },
+  waveBar: { width: 3.5, height: 60, borderRadius: 2, backgroundColor: T.amber, opacity: 0.9 },
 
   screen: { padding: 18 },
   kicker: { fontFamily: "BebasNeue_400Regular", fontSize: 16, letterSpacing: 3, color: T.muted, marginTop: 6, marginBottom: 10 },
@@ -1431,17 +1761,6 @@ const makeStyles = (T) => StyleSheet.create({
   missionP: { fontFamily: "Fraunces_600SemiBold", fontStyle: "italic", fontSize: 16, color: T.cream, textAlign: "center", lineHeight: 24, marginBottom: 8 },
   missionS: { fontFamily: "Outfit_400Regular", fontSize: 10, color: T.muted, letterSpacing: 1 },
 
-  mini: {
-    position: "absolute", left: 10, right: 10, flexDirection: "row", alignItems: "center", gap: 12,
-    paddingHorizontal: 14, paddingVertical: 9, borderRadius: 16,
-    backgroundColor: T.surface2 + "FA", borderWidth: 1, borderColor: T.faint,
-  },
-  miniArt: { width: 38, height: 38, borderRadius: 9, backgroundColor: T.terra, alignItems: "center", justifyContent: "center" },
-  miniArtImg: { width: 38, height: 38, borderRadius: 9 },
-  miniK: { fontFamily: "Fraunces_700Bold", fontSize: 18, color: T.cream, marginTop: -2 },
-  miniT: { fontFamily: "Outfit_500Medium", fontSize: 13, color: T.cream },
-  miniA: { fontFamily: "Outfit_400Regular", fontSize: 11, color: T.amber },
-  miniBtn: { width: 42, height: 42, borderRadius: 21, backgroundColor: T.amber, alignItems: "center", justifyContent: "center" },
 
   tabwrap: { position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: 14 },
   tabbar: {
@@ -1460,8 +1779,21 @@ export default function App() {
     Outfit_400Regular,
     Outfit_500Medium,
     Outfit_600SemiBold,
+    Outfit_700Bold,
     BebasNeue_400Regular,
   });
+  // Intro animada solo en la primera apertura (se marca al empezar: si la app
+  // se cierra a mitad, no se repite).
+  const [intro, setIntro] = useState(null);
+  useEffect(() => {
+    AsyncStorage.getItem("kr_intro_vista")
+      .then((x) => setIntro(x ? "no" : "si"))
+      .catch(() => setIntro("no"));
+  }, []);
+  useEffect(() => {
+    if (intro === "si") AsyncStorage.setItem("kr_intro_vista", "1").catch(() => {});
+  }, [intro]);
+  const finIntro = useCallback(() => setIntro("no"), []);
   const [themeKey, setThemeKeyRaw] = useState("oficial");
   // Skins remotos: primero el cache local (offline) y luego el servidor; si
   // el tema guardado del usuario es remoto, se re-aplica al llegar.
@@ -1508,12 +1840,13 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [themeKey, setThemeKey, temasV]);
 
-  if (!fontsLoaded) return <View style={{ flex: 1, backgroundColor: THEMES[themeKey].bg }} />;
+  if (!fontsLoaded || intro === null) return <View style={{ flex: 1, backgroundColor: THEMES[themeKey].bg }} />;
   return (
     <SafeAreaProvider>
       <ThemeCtx.Provider value={themeValue}>
         <Root />
       </ThemeCtx.Provider>
+      {intro === "si" && <Intro onFin={finIntro} />}
     </SafeAreaProvider>
   );
 }

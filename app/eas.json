@@ -17,6 +17,13 @@
     }
   },
   "submit": {
-    "production": {}
+    "production": {
+      "ios": {
+        "ascAppId": "6831698657",
+        "ascApiKeyPath": "/root/.apple/AuthKey_UBUDD796XR.p8",
+        "ascApiKeyId": "UBUDD796XR",
+        "ascApiKeyIssuerId": "1c0c9ef1-71f6-44da-ad0b-077fe184493e"
+      }
+    }
   }
 }

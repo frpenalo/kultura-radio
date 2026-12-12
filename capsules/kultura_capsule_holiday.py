@@ -82,6 +82,20 @@ def claude(prompt):
         headers={"x-api-key": KEY, "anthropic-version": "2023-06-01", "content-type": "application/json"})
     return json.load(urllib.request.urlopen(req, timeout=60))["content"][0]["text"].strip()
 
+# Cortina del segmento (Proyectos/kultura-radio/cortinas). Va por el canal de voz
+# (say.txt) justo antes del texto; si el archivo no esta, el segmento sale sin ella.
+def poner_cortina(nombre):
+    import os as _os, time as _time
+    if not _os.path.exists("/opt/subwave/state/cortinas/%s.mp3" % nombre):
+        return False
+    for _ in range(40):
+        if not _os.path.exists("/opt/subwave/state/say.txt"):
+            open("/opt/subwave/state/say.txt", "w").write("/var/sub-wave/cortinas/%s.mp3" % nombre)
+            print("cortina en el aire:", nombre)
+            return True
+        _time.sleep(0.25)
+    return False
+
 def main():
     force = "--force" in sys.argv
     dry = "--dry" in sys.argv
@@ -112,6 +126,7 @@ def main():
     print(script)
     if dry:
         return
+    poner_cortina("fechas")
     data = json.dumps({"text": script, "kind": "dj-speak", "mode": "raw"}).encode("utf-8")
     req = urllib.request.Request(BASE + "/dj/say", data=data,
         headers={"Content-Type": "application/json", "Authorization": AUTH})

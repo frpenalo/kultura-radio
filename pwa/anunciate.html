@@ -4,7 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Anúnciate · Kultura Radio</title>
-<meta name="description" content="Tu negocio en Kultura Radio: la radio online que une a la comunidad latina del Triangle. Cuñas, menciones en vivo y patrocinio de programas.">
+<meta name="description" content="Tu negocio en Kultura Radio: la radio online que une a la comunidad latina de Carolina del Norte. Cuñas, menciones en vivo y patrocinio de programas.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Kultura Radio">
+<meta property="og:locale" content="es_US">
+<meta property="og:title" content="Anúnciate · Kultura Radio">
+<meta property="og:description" content="Tu negocio en la radio online que une a la comunidad latina de Carolina del Norte. Cuñas, menciones en vivo y patrocinio de programas.">
+<meta property="og:image" content="https://kulturaradio.com/img/kultura-og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Kultura Radio · La que nos une">
+<meta property="og:url" content="https://kulturaradio.com/anunciate">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/icons/favicon.png">
 <link rel="apple-touch-icon" href="/icons/icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -106,17 +117,42 @@
   .patro{margin-top:18px;padding:18px 24px;border:1px dashed rgba(255,184,0,.45);border-radius:16px;color:var(--muted);font-size:15px;line-height:1.6}
   .patro b{color:var(--oro)}
 
-  /* formatos */
-  .formatos{display:grid;grid-template-columns:repeat(2,1fr);gap:18px;margin-top:42px}
-  .formato{background:linear-gradient(160deg,var(--surface2),var(--surface));border:1px solid var(--faint);border-radius:18px;padding:26px 24px}
-  .formato h3{font-family:"Fraunces",serif;font-weight:600;font-size:20px;display:flex;align-items:center;gap:12px}
-  .formato h3 .chip{font-family:"Outfit";font-size:10.5px;font-weight:700;letter-spacing:.12em;color:#1A0608;background:var(--grad);
-    border-radius:999px;padding:4px 10px;text-transform:uppercase}
-  .formato p{margin-top:10px;color:var(--muted);font-size:15px;line-height:1.6}
+  /* planes */
+  .planes{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:42px;align-items:stretch}
+  .plan{background:var(--surface);border:1px solid var(--faint);border-radius:20px;padding:28px 24px;display:flex;flex-direction:column}
+  .plan.top{background:linear-gradient(160deg,var(--surface2),var(--surface));border:2px solid var(--fuego);position:relative}
+  .plan .badge{position:absolute;top:-13px;left:24px;font-size:10.5px;font-weight:700;letter-spacing:.12em;color:#1A0608;
+    background:var(--grad);border-radius:999px;padding:5px 12px;text-transform:uppercase}
+  .plan h3{font-family:"Fraunces",serif;font-weight:600;font-size:21px}
+  .plan .que{color:var(--muted);font-size:14px;margin-top:4px}
+  .plan .precio{font-family:"Fraunces",serif;font-weight:900;font-size:46px;line-height:1;margin:20px 0 4px}
+  .plan .precio small{font-family:"Outfit";font-weight:500;font-size:15px;color:var(--muted)}
+  .plan .antes{font-size:13.5px;color:var(--oro);font-weight:600;min-height:20px}
+  .plan ul{list-style:none;margin:18px 0 24px;flex:1}
+  .plan li{position:relative;padding-left:22px;color:var(--cream);font-size:15px;line-height:1.5;margin-bottom:10px}
+  .plan li::before{content:"";position:absolute;left:2px;top:8px;width:8px;height:8px;border-radius:50%;background:var(--grad)}
+  .plan .cta,.plan .ghost{text-align:center;justify-content:center}
+  .tpatro{margin-top:26px;position:relative;display:grid;grid-template-columns:1fr 1.3fr;gap:8px 32px;align-items:start}
+  .tpatro ul{margin:0}
+  .tpatro .cta{justify-self:start}
+  .medida{margin-top:18px;padding:18px 24px;border:1px dashed rgba(255,184,0,.45);border-radius:16px;color:var(--muted);font-size:15px;line-height:1.6}
+  .medida b{color:var(--oro)}
+  .medida a{color:var(--oro);font-weight:600;text-decoration:none}
   .fundador{margin-top:26px;background:var(--grad);border-radius:20px;padding:2px}
   .fundador .dentro{background:#0B1D2E;border-radius:18px;padding:26px 28px;display:flex;gap:20px;align-items:center;flex-wrap:wrap;justify-content:space-between}
   .fundador h3{font-family:"Fraunces",serif;font-weight:700;font-size:24px}
   .fundador p{color:var(--muted);font-size:15px;margin-top:6px;max-width:48ch;line-height:1.55}
+
+  /* ---------- preguntas frecuentes ---------- */
+  .faq{margin-top:34px;display:grid;gap:10px;max-width:780px}
+  .faq details{background:var(--surface);border:1px solid var(--faint);border-radius:16px;transition:border-color .2s}
+  .faq details[open]{border-color:rgba(255,184,0,.35)}
+  .faq summary{list-style:none;cursor:pointer;padding:18px 22px;font-weight:600;font-size:16.5px;display:flex;justify-content:space-between;gap:16px;align-items:center}
+  .faq summary::-webkit-details-marker{display:none}
+  .faq summary::after{content:"+";color:var(--oro);font-size:24px;font-weight:400;line-height:1;flex:none;transition:transform .2s}
+  .faq details[open] summary::after{transform:rotate(45deg)}
+  .faq details p{padding:0 22px 20px;color:var(--muted);font-size:15.5px;line-height:1.65}
+  .faq details p a{color:var(--oro);font-weight:600;text-decoration:none}
 
   /* ---------- formulario ---------- */
   .formcaja{background:var(--surface);border:1px solid var(--faint);border-radius:24px;padding:38px 34px;margin-top:42px;
@@ -132,10 +168,25 @@
   select{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%23FFB800' stroke-width='2' fill='none'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 15px center}
   button.cta{border:none;cursor:pointer;width:100%;font-family:inherit}
   .ack{display:none;margin-top:14px;font-size:14.5px;line-height:1.5}
+  button.ghost{background:none;font-family:inherit;cursor:pointer;width:100%}
 
-  footer{border-top:1px solid var(--faint);padding:34px 0 46px;color:var(--muted);font-size:14px}
-  footer .wrap{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
-  footer img{height:20px;opacity:.9}
+  /* paso antes de pagar */
+  dialog{margin:auto;width:min(520px,calc(100% - 24px));max-height:calc(100% - 24px);background:var(--surface);color:var(--cream);
+    border:1px solid rgba(255,184,0,.3);border-radius:22px;padding:28px 24px}
+  dialog::backdrop{background:rgba(3,10,18,.78);backdrop-filter:blur(4px)}
+  dialog h3{font-family:"Fraunces",serif;font-weight:700;font-size:23px;padding-right:30px}
+  dialog .plansel{color:var(--oro);font-weight:600;font-size:14px;margin:4px 0 18px}
+  dialog .cerrar{position:absolute;top:14px;right:14px;width:36px;height:36px;border-radius:50%;border:1px solid var(--faint);
+    background:none;color:var(--cream);font-size:20px;cursor:pointer;line-height:1}
+  .aviso{background:rgba(255,23,68,.08);border:1px solid rgba(255,23,68,.35);border-radius:14px;padding:14px 16px;
+    font-size:14px;line-height:1.55;color:var(--cream);margin-bottom:18px}
+  .aviso b{color:#FF8A9B}
+  .confirmo{display:flex;gap:10px;align-items:flex-start;font-size:14px;line-height:1.5;color:var(--cream);
+    text-transform:none;letter-spacing:0;font-weight:400;margin:4px 0 18px;cursor:pointer}
+  .confirmo input{width:20px;height:20px;padding:0;flex:none;margin-top:1px;accent-color:#FF6B00}
+  .nocalifica{display:none;background:rgba(255,23,68,.1);border-radius:14px;padding:16px;font-size:15px;line-height:1.55;margin-bottom:6px}
+  button.cta:disabled{opacity:.45;cursor:not-allowed;transform:none;box-shadow:none}
+
 
   /* reveal al hacer scroll */
   .rev{opacity:0;transform:translateY(22px);transition:opacity .6s ease,transform .6s ease}
@@ -143,31 +194,149 @@
 
   @media(max-width:860px){
     .tres{grid-template-columns:1fr}
-    .formatos{grid-template-columns:1fr}
+    .planes{grid-template-columns:1fr;gap:26px}
+    .tpatro{grid-template-columns:1fr}
     .formcaja{grid-template-columns:1fr;padding:28px 22px}
     .cartelera .hora{min-width:108px}
     .hero{padding:58px 0 44px}
   }
+  .kfoot{margin-top:48px;padding:28px 16px 40px;border-top:1px solid rgba(244,247,251,.1);color:rgba(244,247,251,.6);font-size:14px;line-height:1.6;text-align:center}
+  .kfoot img{height:22px;width:auto;display:block;margin:0 auto 10px}
+  .kfoot span{display:block}
+  .kfoot .kf2{font-size:12.5px;opacity:.75;margin-top:2px}
+  .kfoot a{color:inherit;text-decoration:underline}
 </style>
+<script type="application/ld+json" id="faq-schema">
+{
+ "@context": "https://schema.org",
+ "@type": "FAQPage",
+ "mainEntity": [
+  {
+   "@type": "Question",
+   "name": "¿Cuánto cuesta?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Radio: $49 al mes. Pantallas: $79 al mes. Kultura 360 (radio y pantallas): $99 al mes, $29 menos que por separado. Se paga con tarjeta y se cobra cada mes."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "¿Hay contrato o tiempo mínimo?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "No. No hay permanencia mínima: pagas mes a mes y te quedas mientras te funcione."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "¿Cómo cancelo?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Escríbenos a hola@kulturaradio.com y la cancelamos antes del próximo cobro."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "¿Quién hace mi anuncio?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Nosotros. Después de pagar nos cuentas de tu negocio en un formulario corto y te producimos la cuña de 30 segundos: guion y voz. Te la mandamos por WhatsApp para que la escuches, y sale al aire solo cuando la apruebas. Una ronda de cambios va incluida."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "¿Cuánto tarda en salir al aire?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "3 días hábiles después de que apruebas tu cuña."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "¿Puedo cambiar mi anuncio?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Sí. Puedes cambiar tu anuncio una vez al mes, gratis: una oferta nueva, una temporada, lo que necesites decir."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "¿Cuántas veces suena y a qué hora?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Tres veces al día, entre canciones: una en la mañana, una en la tarde y una en la noche, entre las 7 am y las 10 pm."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "¿Cómo sé que mi anuncio sonó?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Te mandamos un reporte con la fecha y la hora de cada vez que tu cuña salió al aire. Lo anota la radio misma cuando la pone, no es un estimado."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "¿Dónde se escucha Kultura Radio?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "En kulturaradio.com, en la app de Android y pronto en iPhone, las 24 horas, para la comunidad latina en Carolina del Norte."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "¿Qué negocios no se pueden anunciar?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Kultura es una radio familiar. No aceptamos anuncios de alcohol, tabaco o vape, cannabis, armas, apuestas o juegos de azar, contenido para adultos ni política. Restaurantes sí, siempre que el anuncio no promueva el alcohol."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "¿Qué es Kultura 360?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Tu anuncio en la radio y en las pantallas de AdScreenPro en barberías y negocios de Carolina del Norte, más 2 menciones del DJ al día, con un solo pago de $99 al mes. Kultura Radio y AdScreenPro son de la misma casa, Softmedia."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "¿Qué es la tarifa de fundador?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Los primeros 5 negocios que se anuncien congelan su precio mientras mantengan su plan. Después, el precio sube."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "¿Puedo patrocinar un programa completo?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Sí. El patrocinio de un programa («Jueves de Bachata, presentado por…») se arma a la medida. Las menciones del DJ vienen incluidas en Kultura 360. Déjanos tus datos abajo y te llamamos."
+   }
+  }
+ ]
+}
+</script>
 </head>
 <body>
 
 <header class="top">
   <div class="wrap">
-    <a href="/"><img src="/icons/wordmark-dark.png" alt="Kultura Radio"></a>
-    <a class="cta" href="#contacto">Quiero anunciarme</a>
+    <a href="/"><img src="/icons/wordmark-radio.png" alt="Kultura Radio"></a>
+    <a class="cta" href="#planes">Ver planes</a>
   </div>
 </header>
 
 <section class="hero">
   <div class="wrap">
-    <div class="kick"><span class="dot"></span>Radio online · Raleigh, NC</div>
+    <div class="kick"><span class="dot"></span>Radio online · Carolina del Norte</div>
     <h1>Tu negocio, sonando en <span class="fire">la radio que nos une</span></h1>
-    <p class="sub">Kultura Radio es la emisora de música tropical de la comunidad latina del Triangle:
+    <p class="sub">Kultura Radio es la emisora de música tropical de la comunidad latina de Carolina del Norte:
       salsa, merengue, bachata y boleros, al aire 24 horas en kulturaradio.com y en nuestra app Android.
       Aquí tu marca no es un anuncio más: es parte de la familia.</p>
     <div class="acciones">
-      <a class="cta grande" href="#contacto">Pide la tarifa de fundador</a>
+      <a class="cta grande" href="#planes">Ver planes desde $49</a>
       <a class="ghost" id="btnOir" href="#"><span class="tri"></span><span id="btnOirTxt">Escúchala en vivo</span></a>
     </div>
     <div class="eq quieto" id="eq" aria-hidden="true"></div>
@@ -191,12 +360,12 @@
   <div class="wrap">
     <div class="slabel rev">Por qué Kultura</div>
     <h2 class="rev">Una audiencia que la radio en inglés no alcanza</h2>
-    <p class="lead rev">El Triangle tiene una comunidad latina enorme y creciente que trabaja, compra y celebra en español.
+    <p class="lead rev">Carolina del Norte tiene una comunidad latina enorme y creciente que trabaja, compra y celebra en español.
       Kultura suena donde ella está: en la casa, en el trabajo, en el teléfono.</p>
     <div class="tres">
       <div class="carta rev"><div class="num">01</div>
         <h3>En español, de verdad</h3>
-        <p>No es una pauta traducida: es una radio hecha por y para latinos del Triangle. Tu mensaje llega en el idioma de la confianza.</p></div>
+        <p>No es una pauta traducida: es una radio hecha por y para latinos de Carolina del Norte. Tu mensaje llega en el idioma de la confianza.</p></div>
       <div class="carta rev"><div class="num">02</div>
         <h3>Producción incluida</h3>
         <p>Nosotros te producimos la cuña: guion, voz profesional y música. Tú apruebas, nosotros la ponemos a sonar. Cero costos escondidos.</p></div>
@@ -220,39 +389,128 @@
   </div>
 </section>
 
-<section id="formatos" style="padding-top:0">
+<section id="planes" style="padding-top:0">
   <div class="wrap">
-    <div class="slabel rev">Formatos</div>
-    <h2 class="rev">Cuatro maneras de sonar</h2>
-    <div class="formatos">
-      <div class="formato rev"><h3>Cuña de 30 segundos <span class="chip">Clásico</span></h3>
-        <p>Tu anuncio producido por nosotros, rotando todos los días en los horarios de más audiencia. El formato que construye recordación.</p></div>
-      <div class="formato rev"><h3>Mención en vivo <span class="chip">Cercano</span></h3>
-        <p>El DJ habla de tu negocio con sus palabras, entre canción y canción. Suena a recomendación, porque lo es.</p></div>
-      <div class="formato rev"><h3>Patrocinio de programa <span class="chip">Premium</span></h3>
-        <p>«Jueves de Bachata, presentado por…». Tu marca como dueña de un horario completo, cada semana, con exclusividad de rubro.</p></div>
-      <div class="formato rev"><h3>Presencia digital <span class="chip">Incluido</span></h3>
-        <p>Tu negocio visible en la app y en kulturaradio.com, donde nuestra audiencia pide canciones y manda dedicatorias a diario.</p></div>
+    <div class="slabel rev">Planes</div>
+    <h2 class="rev">Escoge cómo quieres sonar</h2>
+    <p class="lead rev">Kultura Radio y AdScreenPro son dos medios de la misma casa, Softmedia. Anúnciate en uno o en los dos con un solo pago mensual, sin permanencia mínima.</p>
+    <div class="planes">
+      <div class="plan rev">
+        <h3>Radio</h3>
+        <div class="que">Kultura Radio</div>
+        <div class="precio">$49<small> /mes</small></div>
+        <div class="antes"></div>
+        <ul>
+          <li>Cuña de 30 segundos producida por nosotros: guion y voz</li>
+          <li>Suena 3 veces al día entre canciones: mañana, tarde y noche</li>
+          <li>Reporte con cada vez que tu cuña salió al aire</li>
+          <li>Una revisión del guion incluida</li>
+        </ul>
+        <button class="ghost" type="button" data-plan="radio">Empezar con radio</button>
+      </div>
+      <div class="plan top rev">
+        <span class="badge">Ahorras $29</span>
+        <h3>Kultura 360</h3>
+        <div class="que">Radio + Pantallas</div>
+        <div class="precio">$99<small> /mes</small></div>
+        <div class="antes">Por separado: $128 al mes</div>
+        <ul>
+          <li>Todo el plan Radio</li>
+          <li>Todo el plan Pantallas</li>
+          <li>2 menciones del DJ al día: te nombra con sus palabras, entre canciones</li>
+          <li>Tu negocio en el oído y a la vista de la comunidad</li>
+          <li>Un solo pago, un solo formulario</li>
+        </ul>
+        <button class="cta" type="button" data-plan="paquete">Quiero los dos</button>
+      </div>
+      <div class="plan rev">
+        <h3>Pantallas</h3>
+        <div class="que">AdScreenPro</div>
+        <div class="precio">$79<small> /mes</small></div>
+        <div class="antes"></div>
+        <ul>
+          <li>Anuncio visual de 10 segundos</li>
+          <li>Se ve en toda la red: 7 pantallas en negocios locales de Carolina del Norte</li>
+          <li>Producción incluida, con una revisión</li>
+        </ul>
+        <a class="ghost" href="https://adscreenpro.com/register?role=advertiser">Empezar con pantallas</a>
+      </div>
     </div>
+    <div class="plan top tpatro rev">
+      <span class="badge">Un solo patrocinador</span>
+      <div>
+        <h3>Patrocina El Tránsito</h3>
+        <div class="que">El reporte de tránsito de Kultura Radio, en hora pico</div>
+        <div class="precio">$79<small> /mes</small></div>
+        <div class="antes">Precio de fundador, congelado tus primeros 3 meses</div>
+      </div>
+      <div>
+        <ul>
+          <li>Tu negocio y nadie más: ningún otro patrocina El Tránsito</li>
+          <li>Cada reporte abre con «Presentado por» tu negocio</li>
+          <li>Y cierra con tu mensaje de unos 5 segundos</li>
+          <li>3 reportes al día en hora pico: 7:20 am, 12:20 pm y 5:20 pm</li>
+          <li>Cada mes te mandamos cuántas veces sonó tu nombre</li>
+        </ul>
+        <a class="cta" href="#contacto" data-interes="Patrocinio de El Tránsito $79">Quiero El Tránsito</a>
+      </div>
+    </div>
+    <div class="medida rev"><b>¿Algo más grande?</b> Patrocinio de un programa completo
+      («Jueves de Bachata, presentado por…»), con exclusividad de rubro. <a href="#contacto" data-interes="Patrocinio de un programa">Pídelo a la medida</a></div>
     <div class="fundador rev"><div class="dentro">
       <div>
         <h3>Tarifa de fundador</h3>
-        <p>Estamos abriendo la pauta a los primeros 5 negocios del Triangle. Los fundadores congelan su tarifa
-          y crecen con la emisora. Después, la puerta sube de precio.</p>
+        <p>Estamos abriendo la pauta a los primeros 5 negocios de Carolina del Norte. Los fundadores congelan
+          este precio mientras mantengan su plan. Después, la puerta sube de precio.</p>
       </div>
-      <a class="cta grande" href="#contacto">Quiero ser fundador</a>
+      <a class="cta grande" href="#planes">Quiero ser fundador</a>
     </div></div>
+  </div>
+</section>
+
+<section id="preguntas" style="padding-top:0">
+  <div class="wrap">
+    <div class="slabel rev">Preguntas frecuentes</div>
+    <h2 class="rev">Todo lo que necesitas saber antes de anunciarte</h2>
+    <div class="faq rev">
+      <details><summary>¿Cuánto cuesta?</summary>
+        <p>Radio: $49 al mes. Pantallas: $79 al mes. Kultura 360 (radio y pantallas): $99 al mes, $29 menos que por separado. Se paga con tarjeta y se cobra cada mes.</p></details>
+      <details><summary>¿Hay contrato o tiempo mínimo?</summary>
+        <p>No. No hay permanencia mínima: pagas mes a mes y te quedas mientras te funcione.</p></details>
+      <details><summary>¿Cómo cancelo?</summary>
+        <p>Escríbenos a <a href="mailto:hola@kulturaradio.com?subject=Cancelar%20mi%20anuncio">hola@kulturaradio.com</a> y la cancelamos antes del próximo cobro.</p></details>
+      <details><summary>¿Quién hace mi anuncio?</summary>
+        <p>Nosotros. Después de pagar nos cuentas de tu negocio en un formulario corto y te producimos la cuña de 30 segundos: guion y voz. Te la mandamos por WhatsApp para que la escuches, y sale al aire solo cuando la apruebas. Una ronda de cambios va incluida.</p></details>
+      <details><summary>¿Cuánto tarda en salir al aire?</summary>
+        <p>3 días hábiles después de que apruebas tu cuña.</p></details>
+      <details><summary>¿Puedo cambiar mi anuncio?</summary>
+        <p>Sí. Puedes cambiar tu anuncio una vez al mes, gratis: una oferta nueva, una temporada, lo que necesites decir.</p></details>
+      <details><summary>¿Cuántas veces suena y a qué hora?</summary>
+        <p>Tres veces al día, entre canciones: una en la mañana, una en la tarde y una en la noche, entre las 7 am y las 10 pm.</p></details>
+      <details><summary>¿Cómo sé que mi anuncio sonó?</summary>
+        <p>Te mandamos un reporte con la fecha y la hora de cada vez que tu cuña salió al aire. Lo anota la radio misma cuando la pone, no es un estimado.</p></details>
+      <details><summary>¿Dónde se escucha Kultura Radio?</summary>
+        <p>En <a href="/">kulturaradio.com</a>, en la app de Android y pronto en iPhone, las 24 horas, para la comunidad latina en Carolina del Norte.</p></details>
+      <details><summary>¿Qué negocios no se pueden anunciar?</summary>
+        <p>Kultura es una radio familiar. No aceptamos anuncios de alcohol, tabaco o vape, cannabis, armas, apuestas o juegos de azar, contenido para adultos ni política. Restaurantes sí, siempre que el anuncio no promueva el alcohol.</p></details>
+      <details><summary>¿Qué es Kultura 360?</summary>
+        <p>Tu anuncio en la radio y en las pantallas de AdScreenPro en barberías y negocios de Carolina del Norte, más 2 menciones del DJ al día, con un solo pago de $99 al mes. Kultura Radio y AdScreenPro son de la misma casa, Softmedia.</p></details>
+      <details><summary>¿Qué es la tarifa de fundador?</summary>
+        <p>Los primeros 5 negocios que se anuncien congelan su precio mientras mantengan su plan. Después, el precio sube.</p></details>
+      <details><summary>¿Puedo patrocinar un programa completo?</summary>
+        <p>Sí. El patrocinio de un programa («Jueves de Bachata, presentado por…») se arma a la medida. Las menciones del DJ vienen incluidas en Kultura 360. Déjanos tus datos abajo y te llamamos.</p></details>
+    </div>
   </div>
 </section>
 
 <section id="contacto" style="padding-top:0">
   <div class="wrap">
     <div class="slabel rev">Hablemos</div>
-    <h2 class="rev">Pide la tarifa sin compromiso</h2>
+    <h2 class="rev">¿Tienes dudas? Te llamamos</h2>
     <div class="formcaja rev">
       <div class="izq">
         <p>Déjanos tu negocio y un teléfono o WhatsApp. Te contactamos en menos de 24 horas
-          con las tarifas y una propuesta pensada para tu rubro.</p>
+          para ayudarte a escoger el plan o armar uno a tu medida.</p>
         <p class="directo">¿Prefieres escribir directo?<br>
           <a href="mailto:hola@kulturaradio.com?subject=Anunciante%20-%20Kultura%20Radio">hola@kulturaradio.com</a></p>
       </div>
@@ -263,30 +521,71 @@
           <input id="contacto2" maxlength="120" placeholder="(919) 555-0123" required></div>
         <div class="campo"><label for="interes">Qué te interesa</label>
           <select id="interes">
-            <option>Cuñas de 30 segundos</option>
-            <option>Mención en vivo</option>
-            <option>Patrocinio de programa</option>
+            <option>Plan Radio $49</option>
+            <option>Kultura 360 $99</option>
+            <option>Plan Pantallas $79</option>
+            <option>Patrocinio de El Tránsito $79</option>
+            <option>Patrocinio de un programa</option>
             <option>Aún no sé, quiero información</option>
           </select></div>
-        <button class="cta grande" type="submit" id="enviar">Pedir tarifas</button>
+        <button class="cta grande" type="submit" id="enviar">Que me llamen</button>
         <div class="ack" id="ack"></div>
       </form>
     </div>
   </div>
 </section>
 
-<footer>
-  <div class="wrap">
-    <img src="/icons/wordmark-dark.png" alt="Kultura Radio">
-    <span>Raleigh, NC · la que nos une · <a href="/" style="color:var(--oro);text-decoration:none">kulturaradio.com</a></span>
-    <span style="display:block;margin-top:6px;opacity:.7;font-size:13px">Kultura Radio es un proyecto de Softmedia · <a href="/privacidad" style="color:inherit">Política de privacidad</a></span>
-  </div>
+<dialog id="paso">
+  <button class="cerrar" type="button" id="cerrarPaso" aria-label="Cerrar">×</button>
+  <h3>Antes de pagar</h3>
+  <div class="plansel" id="planSel"></div>
+  <form id="fPaso">
+    <div class="campo"><label for="pNegocio">Tu negocio</label>
+      <input id="pNegocio" maxlength="120" placeholder="Taquería La Esquina" required></div>
+    <div class="campo"><label for="pContacto">WhatsApp</label>
+      <input id="pContacto" maxlength="60" inputmode="tel" placeholder="(919) 555-0123" required></div>
+    <div class="campo"><label for="pRubro">Tipo de negocio</label>
+      <select id="pRubro" required>
+        <option value="">Escoge tu tipo de negocio</option>
+        <option value="abogados">Abogados</option>
+        <option value="belleza">Barberías, salón de belleza o uñas</option>
+        <option value="bienes_raices">Bienes raíces</option>
+        <option value="servicios">Construcción, limpieza u otros servicios</option>
+        <option value="envios">Envíos de dinero o paquetería</option>
+        <option value="eventos">Eventos, fiestas o música</option>
+        <option value="restaurante">Restaurante, taquería o panadería</option>
+        <option value="salud">Salud, dental o bienestar</option>
+        <option value="oficina">Seguros o impuestos</option>
+        <option value="auto">Taller, carros o transporte</option>
+        <option value="tienda">Tienda o mercado</option>
+        <option value="otro">Otro</option>
+      </select></div>
+    <div class="campo" id="campoOtro" style="display:none"><label for="pOtro">¿Qué tipo de negocio?</label>
+      <input id="pOtro" maxlength="80" placeholder="Ej: fotografía de quinceañeras"></div>
+    <div class="nocalifica" id="noCalifica">Lo sentimos: Kultura es una radio familiar y no podemos anunciar
+      este tipo de negocio. No se te cobró nada.</div>
+    <div id="siCalifica">
+      <label class="confirmo"><input type="checkbox" id="pAcepta">
+        <span>Confirmo que mi negocio y mi anuncio no tienen que ver con alcohol, tabaco o vape, drogas o cannabis,
+        armas, apuestas, contenido sexual ni política. Los restaurantes sí pueden anunciarse, sin promover el alcohol.</span></label>
+      <button class="cta grande" type="submit" id="pIr" disabled>Continuar al pago</button>
+    </div>
+    <div class="ack" id="pAck"></div>
+  </form>
+</dialog>
+
+<footer class="kfoot">
+  <img src="/icons/wordmark-radio.png" alt="Kultura Radio">
+  <span>La que nos une · Carolina del Norte</span>
+  <span class="kf2">Kultura Radio es un proyecto de Softmedia · <a href="/privacidad">Política de privacidad</a> · <a href="/terminos">Términos</a></span>
 </footer>
 
+<script src="/medir.js"></script>
 <script>
 (function(){
   var $=function(id){return document.getElementById(id)};
 
+  var medir=window.krMedir||{evento:function(){}};
   // ecualizador: 28 barras con fase propia
   var eq=$("eq");
   for(var i=0;i<28;i++){var b=document.createElement("i");
@@ -303,7 +602,7 @@
     e.preventDefault();
     if(!audio){audio=new Audio("/stream.mp3?t="+Date.now());audio.preload="none";}
     if(sonando){audio.pause();sonando=false;$("btnOirTxt").textContent="Escúchala en vivo";eq.classList.add("quieto");}
-    else{audio.play().catch(function(){});sonando=true;$("btnOirTxt").textContent="Sonando · pausar";eq.classList.remove("quieto");}
+    else{audio.play().catch(function(){});sonando=true;medir.evento("play");$("btnOirTxt").textContent="Sonando · pausar";eq.classList.remove("quieto");}
   });
 
   // ahora suena
@@ -345,12 +644,66 @@
         ack.style.display="block";
         ack.style.color=d.status==="ok"?"var(--oro)":"var(--rojo)";
         ack.textContent=d.message||"Listo.";
-        if(d.status==="ok"){btn.textContent="Recibido ✓";}
-        else{btn.disabled=false;btn.textContent="Pedir tarifas";}
+        if(d.status==="ok"){btn.textContent="Recibido ✓";medir.evento("anunciante");}
+        else{btn.disabled=false;btn.textContent="Que me llamen";}
       })
       .catch(function(){ack.style.display="block";ack.style.color="var(--rojo)";
         ack.textContent="No se pudo enviar. Escríbenos directo al correo.";
-        btn.disabled=false;btn.textContent="Pedir tarifas";});
+        btn.disabled=false;btn.textContent="Que me llamen";});
+  });
+
+  // Radio: Payment Link de Stripe (vacio = sin link; el cliente queda
+  // registrado y se le escribe por WhatsApp). Paquete: registro de AdScreenPro.
+  var PAGO={radio:"https://buy.stripe.com/cNi4gzb9rdqy1XD5ei0RG01",paquete:"https://adscreenpro.com/register?role=advertiser&plan=raleigh360"};
+  var NOMBRE_PLAN={radio:"Plan Radio · $49 al mes",paquete:"Kultura 360 · Radio + Pantallas · $99 al mes"};
+  var NO_ACEPTADOS=["alcohol","tabaco","cannabis","armas","apuestas","adultos","politica"];
+  var paso=$("paso"),plan=null;
+  function revisaPaso(){
+    var r=$("pRubro").value,no=NO_ACEPTADOS.indexOf(r)>=0;
+    $("campoOtro").style.display=r==="otro"?"":"none";
+    $("noCalifica").style.display=no?"block":"none";
+    $("siCalifica").style.display=no?"none":"";
+    $("pIr").disabled=no||!r||!$("pAcepta").checked;
+  }
+  document.querySelectorAll("[data-plan]").forEach(function(b){
+    b.addEventListener("click",function(){
+      plan=b.getAttribute("data-plan");$("planSel").textContent=NOMBRE_PLAN[plan];
+      $("pAck").style.display="none";revisaPaso();paso.showModal();
+    });
+  });
+  $("cerrarPaso").addEventListener("click",function(){paso.close()});
+  // Enlaces desde otras paginas (AdScreenPro): /anunciate?plan=paquete abre el paso de una vez.
+  var planUrl=new URLSearchParams(location.search).get("plan");
+  if(planUrl&&NOMBRE_PLAN[planUrl]){var bp=document.querySelector('[data-plan="'+planUrl+'"]');if(bp)bp.click();}
+  paso.addEventListener("click",function(e){if(e.target===paso)paso.close()});
+  ["pRubro","pAcepta"].forEach(function(id){$(id).addEventListener("change",revisaPaso)});
+  $("fPaso").addEventListener("submit",function(e){
+    e.preventDefault();
+    var btn=$("pIr"),ack=$("pAck");
+    btn.disabled=true;btn.textContent="Un momento…";
+    function aviso(txt,ok){ack.style.display="block";ack.style.color=ok?"var(--oro)":"#FF8A9B";ack.textContent=txt;}
+    fetch("/api/anuncio-inicio",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({plan:plan,negocio:$("pNegocio").value.trim(),contacto:$("pContacto").value.trim(),
+        rubro:$("pRubro").value,rubro_otro:$("pOtro").value.trim(),acepta:$("pAcepta").checked})})
+      .then(function(r){return r.json()})
+      .then(function(d){
+        if(d.status==="ok"){
+          medir.evento("anunciante");
+          var url=PAGO[plan];
+          if(url){location.href=url+(url.indexOf("?")<0?"?":"&")+(plan==="radio"?"client_reference_id=":"ref=")+d.ref;return;}
+          btn.textContent="Recibido ✓";
+          aviso("Recibido. Te escribimos por WhatsApp en menos de 24 horas para completar el pago.",true);
+          return;
+        }
+        btn.textContent="Continuar al pago";revisaPaso();
+        aviso(d.message||"No se pudo continuar.",false);
+      })
+      .catch(function(){btn.textContent="Continuar al pago";revisaPaso();
+        aviso("No se pudo continuar. Escríbenos a hola@kulturaradio.com.",false);});
+  });
+
+  document.querySelectorAll("a[data-interes]").forEach(function(a){
+    a.addEventListener("click",function(){$("interes").value=a.getAttribute("data-interes");});
   });
 
   // reveal on scroll

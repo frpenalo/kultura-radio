@@ -43,6 +43,8 @@ Navidrome (biblioteca musical, tags de género = la verdad)
 | `pwa/` | La app del oyente (HTML/JS vanilla, sin framework). Media Session API, service worker network-first, pedidos, instalable. |
 | `rotation/` | `kultura_rotation.py`: motor de rotación por bloques/franjas. + filtro de canciones explícitas y guía de pronunciación del DJ. |
 | `capsules/` | Cápsulas de contenido que salen al aire por cron: noticias, tráfico, deportes, artista, feriados, frases. |
+| `pauta/` | Publicidad: cuñas entre canciones, menciones del DJ, cintillo de la web y corte de Live365. |
+| `servicios/` | Servicio propio en el host: dedicatorias, pedidos, WhatsApp, La Pulga, anunciantes, conteo de oyentes y redes. |
 | `controller-overrides/` | Archivos que se montan SOBRE el controller de SUB/WAVE (docker volume): el cerebro del DJ en español, anti-invento de géneros, TTS que no lee markdown, matcher de pedidos con Levenshtein. |
 | `liquidsoap/` | `radio.liq` completo: crossfades, ducking de voz, jingles que no pisan al DJ, madrugada de baladas (0h–6h ET), fallback de bloques locales, DJ humano en vivo. |
 | `deploy/` | Caddyfile (con las lecciones de caché aprendidas a sangre) y el compose de overrides. |

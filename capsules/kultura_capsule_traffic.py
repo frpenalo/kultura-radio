@@ -3,9 +3,12 @@
 # Fuente: DriveNC (NCDOT) API oficial gratis. Filtra Wake/Durham/Orange,
 # prioriza accidentes + cierres totales + autopistas, Claude arma un reporte
 # corto en espanol caribeno y lo airea via /dj/say. Gate de oyentes. Cron.
-# Patrocinable: pon el nombre del anunciante en SPONSOR.
-import json, urllib.request, sys, base64, re
+# Patrocinable: el patrocinador se configura en state/patrocinios.json.
+import json, os, time, urllib.request, sys, base64, re
 from kultura_pron import spanishify
+from datetime import datetime
+from zoneinfo import ZoneInfo
+import kultura_patrocinios as kp
 
 ENV = "/opt/subwave/.env"
 def env(k):
@@ -23,7 +26,13 @@ ADMIN = "admin:" + env("ADMIN_PASS")
 AUTH = "Basic " + base64.b64encode(ADMIN.encode()).decode()
 BASE = "https://kulturaradio.com/api"
 COUNTIES = {"Wake", "Durham", "Orange"}
-SPONSOR = ""  # ej. "presentado por Seguros La Familia" — dejar "" si no hay patrocinador
+# Cortina de entrada (cortinas/salida/maqueta-transito-sandra del proyecto). Se
+# escribe en say.txt (canal de voz de radio.liq) justo antes del reporte.
+CORTINA = "/opt/subwave/state/cortinas/transito.mp3"
+CORTINA_AIRE = "/var/sub-wave/cortinas/transito.mp3"
+SAY = "/opt/subwave/state/say.txt"
+# El cron corre cada hora a los :20; solo salen estas horas de Raleigh (sigue el horario de verano).
+HORAS_ET = (7, 12, 17)
 
 def fetch(url, auth=False, timeout=30):
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
@@ -77,7 +86,11 @@ def claude(prompt):
 def main():
     force = "--force" in sys.argv
     dry = "--dry" in sys.argv
-    if not force:
+    if not force and datetime.now(ZoneInfo("America/New_York")).hour not in HORAS_ET:
+        return
+    pat = kp.activo("transito")
+    # Con patrocinador las 3 del día salen siempre: son las que se le venden.
+    if not force and not pat:
         n = listeners()
         if not n:
             print("sin oyentes (%s) — omito capsula" % n)
@@ -90,14 +103,22 @@ def main():
             e.get("County"), e.get("RoadwayName"), e.get("EventType"),
             (e.get("Description") or "").strip()[:160]))
     ctx = "\n".join(lines) if lines else "(sin incidentes reportados ahora mismo)"
-    intro = "El tránsito de Kultura Radio" + ((" " + SPONSOR) if SPONSOR else "")
+    con_cortina = os.path.exists(CORTINA)
+    if con_cortina or pat:
+        # La cortina (o la presentación del patrocinador) ya abre: el reporte no saluda.
+        arranque = ("Empieza DIRECTO con la información, SIN saludo ni "
+                    "presentación: NO digas 'el tránsito de Kultura Radio' ni el nombre de la "
+                    "emisora (la cortina de entrada ya lo dijo). ")
+    else:
+        arranque = "Empieza EXACTO con 'El tránsito de Kultura Radio.' "
+    # Con patrocinador el reporte se acorta para que el total quepa en el plan de ElevenLabs.
+    maximo = 340 if pat else 430
     prompt = (
         "Eres el locutor de Kultura Radio (emisora latina del Triangle, Raleigh NC). "
         "Espanol caribeno dominicano, de TU (jamas vos). Escribe un REPORTE DE TRANSITO CORTO "
-        "para radio, MAXIMO 430 caracteres (texto-a-voz, se leera en voz alta). "
-        "Empieza EXACTO con '" + intro + ".' y cierra con algo MUY breve SIN repetir el nombre de la "
-        "emisora (ej. 'Maneja con cuidado.' o 'Cuídate en la vía.'); 'Kultura Radio' ya va en el "
-        "saludo inicial, NO lo repitas al final. De la lista, menciona con TUS PALABRAS solo lo MAS relevante para quien "
+        "para radio, MAXIMO " + str(maximo) + " caracteres (texto-a-voz, se leera en voz alta). "
+        + arranque + "Cierra con algo MUY breve SIN repetir el nombre de la "
+        "emisora (ej. 'Maneja con cuidado.' o 'Cuídate en la vía.'). De la lista, menciona con TUS PALABRAS solo lo MAS relevante para quien "
         "maneja (2 a 4): prioriza accidentes, cierres totales y AUTOPISTAS. "
         "REGLA DE CALLES: el oyente necesita saber EN CUAL vía está el problema para evitarla, "
         "así que SIEMPRE di el nombre real de la calle o carretera afectada, con su zona (en "
@@ -111,16 +132,30 @@ def main():
         "\n\nIncidentes:\n" + ctx)
     script = claude(prompt).strip().strip('"')
     # Voz ElevenLabs (Sandra) es bilingüe → dice inglés bien, NO foneticear.
-    if len(script) > 490:
-        cut = script[:490]
+    if len(script) > maximo + 60:
+        cut = script[:maximo + 60]
         script = cut[:cut.rfind(".") + 1] or cut
+    if pat:
+        abre = "" if con_cortina else "El tránsito de Kultura Radio. "
+        script = (abre + pat["inicio"].strip() + " " + script + " " + (pat.get("cierre") or "").strip()).strip()
     print("=== TRANSITO (%d chars, %d eventos Triangle) ===" % (len(script), len(ev)))
     print(script)
     if dry:
         return
+    if con_cortina:
+        # Espera el canal libre (el DJ pudo haberlo usado hace nada), como las dedicatorias.
+        for _ in range(40):
+            if not os.path.exists(SAY):
+                open(SAY, "w").write(CORTINA_AIRE)
+                print("cortina en el aire")
+                break
+            time.sleep(0.25)
     data = json.dumps({"text": script, "kind": "capsule", "mode": "raw"}).encode("utf-8")
     req = urllib.request.Request(BASE + "/dj/say", data=data,
         headers={"Content-Type": "application/json", "Authorization": AUTH})
-    print("aireado:", json.load(urllib.request.urlopen(req, timeout=30)).get("ok"))
+    ok = json.load(urllib.request.urlopen(req, timeout=30)).get("ok")
+    print("aireado:", ok)
+    if ok and pat:
+        kp.registrar("transito", pat["negocio"], script)
 
 main()

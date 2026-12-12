@@ -1,0 +1,14 @@
+{
+ "ios": {
+  "ultima": "1.0.4",
+  "minima": "1.0.0",
+  "titulo": "Hay una versión nueva de Kultura",
+  "mensaje": "Actualiza la app para tener las mejoras más recientes."
+ },
+ "android": {
+  "ultima": "1.0.3",
+  "minima": "1.0.0",
+  "titulo": "Hay una versión nueva de Kultura",
+  "mensaje": "Actualiza la app para tener las mejoras más recientes."
+ }
+}
