@@ -11,6 +11,7 @@
   var ICON = location.origin + "/icons/icon-512.png";
   var PLAY = '<path d="M8 5v14l11-7z"/>';
   var PAUSE = '<path d="M6 5h4v14H6zM14 5h4v14h-4z"/>';
+  var CARGA = '<path d="M12 4a8 8 0 1 0 8 8h-2.4A5.6 5.6 0 1 1 12 6.4z"/>';
   var playing = false, current = "", curTab = "radio";
 
   var disc = $("disc"), play = $("play"), playIcon = $("playIcon");
@@ -200,10 +201,12 @@
       }
     }
   }).catch(function () {});
-  // Fuentes de stream desde el servidor: primario (Live365 cuando se configure,
-  // para que los oyentes cuenten en sus reportes) y respaldo (nuestro VPS). Si
-  // una falla, el proximo intento usa la otra.
-  var srcs = [STREAM], srcIdx = 0;
+  // Fuentes de stream desde el servidor: primario (Live365, para que los oyentes
+  // cuenten en sus reportes y licencias) y respaldo (nuestro VPS). Van las dos desde
+  // el principio por si el toque llega antes que la config. Solo una falla real pasa
+  // a la otra, y tras 15 min en el respaldo el próximo arranque vuelve a Live365.
+  var srcs = ["https://streaming.live365.com/a21141", STREAM], srcIdx = 0, respaldoDesde = 0;
+  var intento = 0, contada = false, toqueTs = 0, esperaReloj = null;
   fetch("/api/stream-config").then(function (r) { return r.json(); }).then(function (c) {
     var l = [];
     if (c && c.primario) l.push(c.primario);
@@ -211,26 +214,56 @@
     if (l.length) srcs = l;
   }).catch(function () {});
   function renderPlay() {
-    playIcon.innerHTML = playing ? PAUSE : PLAY;
-    play.classList.toggle("playing", playing);
+    playIcon.innerHTML = starting ? CARGA : playing ? PAUSE : PLAY;
+    play.classList.toggle("conectando", starting);
+    play.classList.toggle("playing", playing && !starting);
     disc.classList.toggle("spin", playing);
+    $("npLabel").textContent = starting ? "Conectando…" : "Ahora suena";
+  }
+  // El evento "error" y el rechazo de play() llegan los dos por la misma falla: se cuenta una vez.
+  function fallo(n) {
+    if (n !== intento || contada) return;
+    contada = true;
+    starting = false; playing = false;
+    if (wantPlay && navigator.onLine !== false) {
+      srcIdx++;
+      respaldoDesde = srcIdx % srcs.length ? Date.now() : 0;
+    }
+    renderPlay();
   }
   function start() {
     if (!geoOk) {
       alert("Kultura Radio solo está disponible en Estados Unidos, Canadá, Reino Unido y México por licencias de música.");
       return;
     }
+    if (respaldoDesde && Date.now() - respaldoDesde > 15 * 60000) { srcIdx = 0; respaldoDesde = 0; }
     // Conexión fresca cada vez para enganchar el borde EN VIVO del stream.
+    var n = ++intento;
+    contada = false;
     wantPlay = true;
     starting = true;
+    renderPlay();
     try { audio.pause(); } catch (e) {}
     audio.src = srcs[srcIdx % srcs.length] + "?t=" + Date.now();
     try { audio.load(); } catch (e) {}
+    clearTimeout(esperaReloj);
+    esperaReloj = setTimeout(function () {
+      if (n !== intento || !starting) return;
+      fallo(n);
+      start();
+    }, 15000);
     var p = audio.play();
     if (p && p.then) {
-      p.then(function () { starting = false; playing = true; renderPlay(); })
-       .catch(function () { starting = false; playing = false; srcIdx++; renderPlay(); });
-    } else { starting = false; }
+      p.then(function () {
+        if (n !== intento) return;
+        starting = false; playing = true; renderPlay();
+      }).catch(function (e) {
+        if (n !== intento) return;
+        // Interrumpido o sin permiso del navegador: no es culpa de la fuente.
+        if (e && (e.name === "AbortError" || e.name === "NotAllowedError")) { starting = false; playing = false; renderPlay(); }
+        else fallo(n);
+      });
+    } else { starting = false; renderPlay(); }
   }
   // Conteo de personas (anónimo): un id al azar por navegador; avisa al sonar,
   // cada 5 min y al parar. kulturaradio.com/?equipo=1 marca el navegador como del equipo.
@@ -331,6 +364,8 @@
 
   function stop() {
     oyenteTermina();
+    intento++;
+    clearTimeout(esperaReloj);
     wantPlay = false;
     starting = false;
     audio.pause();
@@ -338,13 +373,19 @@
     try { audio.load(); } catch (e) {}
     playing = false; renderPlay();
   }
-  function toggle() { if (playing || starting) stop(); else start(); }
+  // Live365 tarda unos segundos en sonar: un toque repetido mientras conecta no lo cancela.
+  function toggle() {
+    if (starting && Date.now() - toqueTs < 5000) return;
+    if (playing || starting) { stop(); return; }
+    toqueTs = Date.now();
+    start();
+  }
   play.addEventListener("click", toggle);
   audio.addEventListener("playing", function () { starting = false; playing = true; renderPlay(); oyenteEmpieza(); });
   // Solo refleja pausa real (cuando aún hay src); stop() ya limpia el estado.
   audio.addEventListener("pause", function () { if (audio.currentSrc) { playing = false; renderPlay(); oyenteTermina(); } });
   audio.addEventListener("ended", function () { playing = false; renderPlay(); oyenteTermina(); });
-  audio.addEventListener("error", function () { starting = false; playing = false; if (wantPlay) srcIdx++; renderPlay(); });
+  audio.addEventListener("error", function () { if (audio.error) fallo(intento); });
 
   // Resiliencia: si el oyente QUERÍA escuchar (wantPlay) y el audio se cortó
   // (carro apagado, Bluetooth, túnel, señal), reintenta reconectar solo cuando
