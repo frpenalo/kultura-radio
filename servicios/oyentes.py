@@ -27,7 +27,7 @@ _activos = {}             # id -> {"ultimo": ts, "p": plataforma, "eq": bool}
 _dia = None
 _guardado = 0.0
 _nuevos_ip = {}           # ip -> [ts de ids nuevos]
-_origenes = None          # id -> [campaña, ts]
+_origenes = None          # id -> [campaña, ts] (y un 1 al final si es la misma conexión con un id nuevo)
 _vistos = {}              # (fecha, ip, campaña, evento) -> 1, para contar una visita por persona y día
 
 
@@ -104,6 +104,16 @@ def _escribir(ruta, datos):
     os.replace(ruta + ".tmp", ruta)
 
 
+def _ya_visto(ip, c, ev):
+    """Marca lo que hizo esta conexión hoy con la campaña. True si ya lo había hecho. La IP no sale de memoria."""
+    f = _fecha()
+    if len(_vistos) > 50000 or any(k[0] != f for k in list(_vistos)[:1]):
+        _vistos.clear()
+    visto = (f, ip, c, ev) in _vistos
+    _vistos[(f, ip, c, ev)] = 1
+    return visto
+
+
 def aviso(d, ip):
     """Un aviso del reproductor. Devuelve False si se descartó."""
     oid, ev = str(d.get("id", "")), d.get("ev")
@@ -131,7 +141,9 @@ def aviso(d, ip):
         if o and not eq:
             origenes = _cargar_origenes()
             if oid not in origenes:
-                origenes[oid] = [o, int(ahora)]
+                # Facebook no conserva el id entre una ventana y otra: cada vez que se abre el anuncio
+                # llega uno nuevo. Para la campaña cuenta uno por conexión y día.
+                origenes[oid] = [o, int(ahora)] + ([1] if _ya_visto(ip, o, "oyente") else [])
                 # Igual que los resúmenes diarios: nada de más de 13 meses (política de privacidad).
                 for k in [k for k, v in origenes.items() if ahora - v[1] > 400 * 86400]:
                     del origenes[k]
@@ -165,13 +177,10 @@ def visita(d, ip):
         return False
     with _lock:
         f = _fecha()
-        if len(_vistos) > 50000 or any(k[0] != f for k in list(_vistos)[:1]):
-            _vistos.clear()
-        if (f, ip, c, ev) in _vistos:
-            return True
-        if sum(1 for k in _vistos if k[1] == ip) >= VISITAS_POR_IP_DIA:
+        if (f, ip, c, ev) not in _vistos and sum(1 for k in _vistos if k[:2] == (f, ip)) >= VISITAS_POR_IP_DIA:
             return False
-        _vistos[(f, ip, c, ev)] = 1
+        if _ya_visto(ip, c, ev):
+            return True
         ruta = os.path.join(ESTADO, "campanas", f + ".json")
         try:
             dia = json.load(open(ruta, encoding="utf-8"))
@@ -206,9 +215,10 @@ def campanas(dias=30):
             fila = filas.setdefault(c, {"codigo": c, "visita": 0, "ios": 0, "android": 0})
             for ev, n in evs.items():
                 fila[ev] = fila.get(ev, 0) + n
-    for oid, (c, _) in origenes.items():
+    for oid, v in origenes.items():
+        c, repetido = v[0], len(v) > 2
         fila = filas.setdefault(c, {"codigo": c, "visita": 0, "ios": 0, "android": 0})
-        if oid in dias_por_id:
+        if oid in dias_por_id and not repetido:
             fila["oyentes"] = fila.get("oyentes", 0) + 1
             if en7.get(oid, 0) >= 3:
                 fila["recurrentes"] = fila.get("recurrentes", 0) + 1

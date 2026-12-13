@@ -34,6 +34,9 @@ jobs:
       - name: Saludos al aire, aviso 3 min antes y los de la noche por la mañana
         run: python tests/test_saludos.py servicios
 
+      - name: Oyentes por campaña, uno por conexión y día
+        run: python tests/test_campanas.py servicios
+
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
